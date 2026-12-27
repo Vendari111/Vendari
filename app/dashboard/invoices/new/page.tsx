@@ -240,7 +240,7 @@ export default function NewInvoicePage() {
             >
               <Sparkles className="mx-auto mb-2 h-5 w-5 text-blue" />
               <p className="font-semibold text-text-primary">Draft with AI</p>
-              <p className="mt-1 text-sm text-text-secondary">Describe what you're invoicing, and AI will generate line items</p>
+              <p className="mt-1 text-sm text-text-secondary">Describe what you&apos;re invoicing, and AI will generate line items</p>
             </button>
           )}
 

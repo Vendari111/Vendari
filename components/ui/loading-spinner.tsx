@@ -5,7 +5,7 @@ export default function LoadingSpinner() {
         <div className="absolute inset-0 rounded-full border-2 border-blue/20" />
         <div className="absolute inset-0 animate-spin rounded-full border-2 border-blue border-t-transparent" />
       </div>
-      <p className="text-sm text-text-secondary">Hold on, we're getting everything ready...</p>
+      <p className="text-sm text-text-secondary">Hold on, we&apos;re getting everything ready...</p>
     </div>
   )
 }

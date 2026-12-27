@@ -14,7 +14,7 @@ function hasValidAccessCookie(value?: string) {
   }
 }
 
-export async function proxy(request: NextRequest) {
+export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
   const accessCookie = request.cookies.get('vendari_access')?.value
   const refreshCookie = request.cookies.get('vendari_refresh')?.value
