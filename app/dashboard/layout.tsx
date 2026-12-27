@@ -10,8 +10,10 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode
 }) {
-  const accessToken = (await cookies()).get('vendari_access')?.value
-  if (!accessToken) redirect('/login')
+  const cookieStore = await cookies()
+  const accessToken = cookieStore.get('vendari_access')?.value
+  const refreshToken = cookieStore.get('vendari_refresh')?.value
+  if (!accessToken && !refreshToken) redirect('/login')
 
   return (
     <div className="min-h-screen bg-bg">
