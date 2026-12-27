@@ -5,7 +5,6 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { HeroMotion, ParallaxMockup, ScrollReveal } from "@/components/landing-motion";
 import { TestimonialCarousel } from "@/components/testimonial-carousel";
-import { AdvertiseBanner } from "@/components/advertise-banner";
 import { StorefrontShowcasePreview } from "@/components/storefront-showcase-preview";
 
 export const metadata: Metadata = {
@@ -702,8 +701,6 @@ export default async function Home() {
           </HeroMotion>
         </div>
       </section>
-
-      <AdvertiseBanner />
 
       <ScrollReveal direction="left">
         <section
