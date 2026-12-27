@@ -5,6 +5,8 @@ from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
 from django.utils import timezone
 
+from vendari_api.resend_backend import ResendBackend
+
 logger = logging.getLogger(__name__)
 
 
@@ -39,9 +41,9 @@ def send_auth_event_email(user, event):
             '<strong>Forgot your password?</strong>.</p>'
             '<p>The Vendari team</p></div>'
         )
-        from_email = getattr(settings, 'DEFAULT_FROM_EMAIL', '').strip() or 'onboarding@resend.dev'
+        from_email = getattr(settings, 'DEFAULT_FROM_EMAIL', '').strip() or 'Vendari Support Team <support@vendari.name.ng>'
         if from_email.lower().endswith('@gmail.com'):
-            from_email = 'onboarding@resend.dev'
+            from_email = 'Vendari Support Team <support@vendari.name.ng>'
 
         message = EmailMultiAlternatives(
             subject=subject,
@@ -50,7 +52,10 @@ def send_auth_event_email(user, event):
             to=[user.email],
         )
         message.attach_alternative(markup, 'text/html')
-        message.send(fail_silently=False)
+        sent = ResendBackend().send_messages([message])
+        if sent != 1:
+            raise RuntimeError(f'Resend accepted {sent} authentication notification emails; expected 1.')
+        logger.info('[AUTH_EVENT_EMAIL] Resend accepted %s notification for user=%s', event, user.pk)
         return True
     except Exception:
         logger.exception('[AUTH_EVENT_EMAIL] Failed to send %s notification for user=%s', event, user.pk)

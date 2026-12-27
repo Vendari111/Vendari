@@ -24,3 +24,7 @@ services:
         sync: false
       - key: GOOGLE_FRONTEND_REDIRECT_URI
         sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: DEFAULT_FROM_EMAIL
+        value: 'Vendari Support Team <support@vendari.name.ng>'

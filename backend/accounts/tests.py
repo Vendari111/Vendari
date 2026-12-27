@@ -1,10 +1,9 @@
 import importlib
 from datetime import timedelta
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from django.conf import settings
 from django.contrib.auth.hashers import check_password
-from django.core import mail
 from django.core.mail import EmailMultiAlternatives
 from django.utils import timezone
 from rest_framework import status
@@ -94,7 +93,7 @@ class AuthEventNotificationTests(APITestCase):
 		self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 		notify.assert_not_called()
 
-	@patch('accounts.email_service.EmailMultiAlternatives.send', side_effect=RuntimeError('Resend unavailable'))
+	@patch('accounts.email_service.ResendBackend.send_messages', side_effect=RuntimeError('Resend unavailable'))
 	def test_resend_failure_does_not_block_login(self, _mock_send):
 		user = User.objects.create_user('resend-down@example.com', 'StrongPassword123!', is_verified=True)
 
@@ -107,20 +106,23 @@ class AuthEventNotificationTests(APITestCase):
 
 	def test_auth_event_email_includes_password_reset_guidance(self):
 		user = User.objects.create_user('email-alert@example.com', 'StrongPassword123!', full_name='<Account owner>')
+		response = Mock()
+		response.raise_for_status.return_value = None
 
 		with self.settings(
-			EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
 			DEFAULT_FROM_EMAIL='security@vendari.name.ng',
 			DASHBOARD_URL='https://vendari.example',
-		):
+			RESEND_API_KEY='test_key',
+		), patch('vendari_api.resend_backend.requests.post', return_value=response) as resend_post:
 			result = send_auth_event_email(user, 'login')
 
 		self.assertTrue(result)
-		message = mail.outbox[0]
-		self.assertEqual(message.to, [user.email])
-		self.assertIn('If you did not initiate', message.body)
-		self.assertIn('Forgot your password?', message.body)
-		html_body = message.alternatives[0][0]
+		payload = resend_post.call_args.kwargs['json']
+		self.assertEqual(payload['to'], [user.email])
+		self.assertEqual(payload['from'], 'security@vendari.name.ng')
+		self.assertIn('If you did not initiate', payload['text'])
+		self.assertIn('Forgot your password?', payload['text'])
+		html_body = payload['html']
 		self.assertIn('&lt;Account owner&gt;', html_body)
 		self.assertIn('https://vendari.example/login', html_body)
 
