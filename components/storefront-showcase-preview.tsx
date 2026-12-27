@@ -32,7 +32,7 @@ export function StorefrontShowcasePreview() {
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={themeKey}
-            initial={reducedMotion ? false : { opacity: 0, y: 12, scale: 0.985 }}
+            initial={false}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={reducedMotion ? undefined : { opacity: 0, y: -8, scale: 0.99 }}
             transition={{ duration: reducedMotion ? 0 : 0.45, ease: 'easeOut' }}

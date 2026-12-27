@@ -9,11 +9,10 @@
     "lint": "eslint ."
   },
   "browserslist": [
-    "chrome 111",
-    "edge 111",
-    "firefox 111",
-    "safari 15",
-    "ios_saf 15.0-15.8"
+    "safari >= 15",
+    "ios_saf >= 15",
+    "last 2 versions",
+    "not dead"
   ],
   "dependencies": {
     "@hookform/resolvers": "^3.9.1",

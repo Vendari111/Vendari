@@ -39,7 +39,7 @@ export function AdvertiseBanner() {
             <p className="mt-3 max-w-sm text-sm leading-6 text-white/60">A strong opportunity to introduce your offer to an audience interested in practical business growth.</p>
             <div className="mt-8 flex h-20 items-end gap-1.5" aria-hidden="true">
               {[35, 48, 42, 64, 55, 72, 61, 84, 68, 92, 78, 100].map((height, index) => (
-                <motion.span key={height} className="flex-1 rounded-t-sm bg-blue" initial={{ height: 0, opacity: 0.35 }} whileInView={{ height: `${height}%`, opacity: 1 }} viewport={{ once: true }} transition={{ duration: 0.45, delay: index * 0.045, ease: 'easeOut' }} />
+                <motion.span key={height} className="flex-1 rounded-t-sm bg-blue" initial={{ height: `${height}%`, opacity: 0.35 }} whileInView={{ height: `${height}%`, opacity: 1 }} viewport={{ once: true }} transition={{ duration: 0.45, delay: index * 0.045, ease: 'easeOut' }} />
               ))}
             </div>
             <div className="mt-3 flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.14em] text-white/35"><span>Reach</span><span>Attention</span><span>Action</span></div>

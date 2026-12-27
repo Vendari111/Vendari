@@ -60,6 +60,34 @@ button,
 }
 
 @layer utilities {
+  .h-screen-safe {
+    height: 100vh;
+    height: 100svh;
+  }
+
+  .min-h-screen-safe {
+    min-height: 100vh;
+    min-height: 100svh;
+  }
+
+  @supports selector(:has(*)) {
+    .calendar-cell:has([aria-selected].day-range-end) {
+      border-radius: 0 0.375rem 0.375rem 0;
+    }
+
+    .calendar-cell:first-child:has([aria-selected]) {
+      border-radius: 0.375rem 0 0 0.375rem;
+    }
+
+    .calendar-cell:last-child:has([aria-selected]) {
+      border-radius: 0 0.375rem 0.375rem 0;
+    }
+
+    .table-checkbox-cell:has([role='checkbox']) {
+      padding-right: 0;
+    }
+  }
+
   .text-balance {
     text-wrap: balance;
   }

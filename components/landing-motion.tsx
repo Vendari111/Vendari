@@ -16,7 +16,7 @@ export function HeroMotion({ children, delay = 0, className }: { children: React
   return (
     <motion.div
       className={className}
-      initial={reducedMotion ? false : 'hidden'}
+      initial={false}
       animate="visible"
       variants={revealDirections.up}
       transition={reducedMotion ? { duration: 0 } : { duration: 0.55, delay, ease: 'easeOut' }}
@@ -32,7 +32,7 @@ export function ScrollReveal({ children, className, direction = 'up', delay = 0 
   return (
     <motion.div
       className={className}
-      initial={reducedMotion ? false : 'hidden'}
+      initial={false}
       whileInView="visible"
       viewport={{ once: true, amount: 0.2 }}
       variants={revealDirections[direction]}
