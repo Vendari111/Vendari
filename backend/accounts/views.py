@@ -24,6 +24,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from businesses.models import Business, Membership
 from billing.models import Plan
 from vendari_api.rate_limits import rate_limited, too_many_requests
+from .email_service import send_auth_event_email
 from .models import EmailVerificationToken, GoogleLoginCode, PasswordResetCode, User
 from .serializers import InviteAcceptSerializer, LoginSerializer, PasswordResetConfirmSerializer, PasswordResetRequestSerializer, RegisterSerializer, VerifyEmailSerializer
 from .serializers_profile import CurrentUserSerializer
@@ -260,7 +261,18 @@ class LoginView(APIView):
             return too_many_requests('Too many login attempts. Please try again later.')
         serializer = LoginSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        return Response(token_pair(serializer.validated_data['user']))
+        user = serializer.validated_data['user']
+        tokens = token_pair(user)
+        send_auth_event_email(user, 'login')
+        return Response(tokens)
+
+
+class LogoutView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        send_auth_event_email(request.user, 'logout')
+        return Response({'message': 'You have been signed out.'})
 
 
 def google_redirect_uri():
@@ -375,7 +387,9 @@ class GoogleLoginExchangeView(APIView):
             return Response({'detail': 'This Google sign-in has expired. Please try again.'}, status=status.HTTP_400_BAD_REQUEST)
         login_code.used_at = timezone.now()
         login_code.save(update_fields=['used_at'])
-        return Response(token_pair(login_code.user))
+        tokens = token_pair(login_code.user)
+        send_auth_event_email(login_code.user, 'login')
+        return Response(tokens)
 
 
 class PasswordResetRequestView(APIView):
@@ -460,6 +474,7 @@ class AcceptInviteView(APIView):
         serializer.is_valid(raise_exception=True)
         user, business, membership = serializer.save()
         tokens = token_pair(user)
+        send_auth_event_email(user, 'login')
         return Response(
             {'message': 'Invite accepted successfully.', 'business_id': business.id, 'role': membership.role, **tokens},
             status=status.HTTP_201_CREATED,

@@ -4,14 +4,125 @@ from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth.hashers import check_password
+from django.core import mail
 from django.core.mail import EmailMultiAlternatives
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from businesses.models import Business, InviteCode
 from vendari_api.resend_backend import ResendBackend
-from .models import PasswordResetCode, User
+from .models import GoogleLoginCode, PasswordResetCode, User
+from .email_service import send_auth_event_email
 from .views import send_welcome_email
+
+
+class AuthEventNotificationTests(APITestCase):
+	@patch('accounts.views.send_auth_event_email')
+	def test_successful_password_login_sends_login_notice(self, notify):
+		user = User.objects.create_user('login-alert@example.com', 'StrongPassword123!', is_verified=True)
+
+		response = self.client.post('/api/auth/login/', {
+			'email': user.email, 'password': 'StrongPassword123!',
+		}, format='json')
+
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		notify.assert_called_once_with(user, 'login')
+
+	@patch('accounts.views.send_auth_event_email')
+	def test_failed_password_login_does_not_send_notice(self, notify):
+		User.objects.create_user('failed-login@example.com', 'StrongPassword123!', is_verified=True)
+
+		response = self.client.post('/api/auth/login/', {
+			'email': 'failed-login@example.com', 'password': 'wrong-password',
+		}, format='json')
+
+		self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+		notify.assert_not_called()
+
+	@patch('accounts.views.send_auth_event_email')
+	def test_google_login_exchange_sends_login_notice(self, notify):
+		user = User.objects.create_user('google-alert@example.com', 'StrongPassword123!', is_verified=True)
+		GoogleLoginCode.objects.create(
+			user=user,
+			code='valid-google-login-code',
+			expires_at=timezone.now() + timedelta(minutes=2),
+		)
+
+		response = self.client.post('/api/auth/google/exchange/', {
+			'code': 'valid-google-login-code',
+		}, format='json')
+
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		notify.assert_called_once_with(user, 'login')
+
+	@patch('accounts.views.send_auth_event_email')
+	def test_accepting_invite_sends_login_notice(self, notify):
+		owner = User.objects.create_user('invite-owner@example.com', 'StrongPassword123!', is_verified=True)
+		business = Business.objects.create(owner=owner, name='Invite Business')
+		user_email = 'invite-member@example.com'
+		InviteCode.objects.create(
+			business=business,
+			code='INVITE123',
+			email=user_email,
+			role='staff',
+		)
+
+		response = self.client.post('/api/auth/accept-invite/', {
+			'token': 'INVITE123',
+			'email': user_email,
+			'password': 'StrongPassword123!',
+		}, format='json')
+
+		self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+		notify.assert_called_once_with(User.objects.get(email=user_email), 'login')
+
+	@patch('accounts.views.send_auth_event_email')
+	def test_authenticated_logout_sends_logout_notice(self, notify):
+		user = User.objects.create_user('logout-alert@example.com', 'StrongPassword123!', is_verified=True)
+		self.client.force_authenticate(user)
+
+		response = self.client.post('/api/auth/logout/')
+
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		notify.assert_called_once_with(user, 'logout')
+
+	@patch('accounts.views.send_auth_event_email')
+	def test_unauthenticated_logout_does_not_send_notice(self, notify):
+		response = self.client.post('/api/auth/logout/')
+
+		self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+		notify.assert_not_called()
+
+	@patch('accounts.email_service.EmailMultiAlternatives.send', side_effect=RuntimeError('Resend unavailable'))
+	def test_resend_failure_does_not_block_login(self, _mock_send):
+		user = User.objects.create_user('resend-down@example.com', 'StrongPassword123!', is_verified=True)
+
+		response = self.client.post('/api/auth/login/', {
+			'email': user.email, 'password': 'StrongPassword123!',
+		}, format='json')
+
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		self.assertIn('access', response.data)
+
+	def test_auth_event_email_includes_password_reset_guidance(self):
+		user = User.objects.create_user('email-alert@example.com', 'StrongPassword123!', full_name='<Account owner>')
+
+		with self.settings(
+			EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
+			DEFAULT_FROM_EMAIL='security@vendari.name.ng',
+			DASHBOARD_URL='https://vendari.example',
+		):
+			result = send_auth_event_email(user, 'login')
+
+		self.assertTrue(result)
+		message = mail.outbox[0]
+		self.assertEqual(message.to, [user.email])
+		self.assertIn('If you did not initiate', message.body)
+		self.assertIn('Forgot your password?', message.body)
+		html_body = message.alternatives[0][0]
+		self.assertIn('&lt;Account owner&gt;', html_body)
+		self.assertIn('https://vendari.example/login', html_body)
 
 
 class WelcomeStateTests(APITestCase):

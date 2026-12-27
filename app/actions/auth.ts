@@ -151,6 +151,11 @@ export async function getBusiness() {
 
 export async function logout() {
   const cookieStore = await cookies()
+  try {
+    await apiJson('/auth/logout/', { method: 'POST' })
+  } catch (error) {
+    console.error('Could not send the account sign-out notification.', error)
+  }
   cookieStore.delete('vendari_access')
   cookieStore.delete('vendari_refresh')
   cookieStore.delete('vendari_remember')
