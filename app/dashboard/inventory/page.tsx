@@ -1,286 +1,226 @@
 'use client'
-import { useEffect, useRef, useState } from 'react'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  AlertTriangle,
+  ArrowDownUp,
+  ChevronLeft,
+  ChevronRight,
+  CircleDollarSign,
+  Edit2,
+  ImagePlus,
+  Minus,
+  MoreHorizontal,
+  Package,
+  PackageCheck,
+  PackageMinus,
+  PackageOpen,
+  Plus,
+  RefreshCw,
+  Search,
+  Trash2,
+  Upload,
+} from 'lucide-react'
+import { toast } from 'sonner'
+
+import {
+  addInventoryItem,
+  deleteInventoryItem,
+  getBusiness,
+  getInventory,
+  getMetaCatalogs,
+  getSales,
+  syncMetaCatalog,
+  updateInventoryItem,
+} from '@/app/actions/business'
+import { VoiceInputButton } from '@/components/voice-input-button'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { getBusiness, getInventory, addInventoryItem, updateInventoryItem, deleteInventoryItem, getMetaCatalogs, syncMetaCatalog } from '@/app/actions/business'
-import { Plus, Edit2, AlertTriangle, Package, UploadCloud, RefreshCw, GripVertical, MessageCircle, ChevronDown, CheckCircle2 } from 'lucide-react'
-import { toast } from 'sonner'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { LoadingButton } from '@/components/ui/loading-button'
 import { PageSkeleton } from '@/components/ui/skeleton'
-import { VoiceInputButton } from '@/components/voice-input-button'
-import { QuickRestockGrid } from '@/components/quick-restock-grid'
-import { normalizeAmountInput } from '@/lib/utils'
 
-type CatalogImportItem = {
+type InventoryItem = {
+  id: number | string
   product_name: string
+  product_code?: string
+  code?: string
+  category?: string
+  quantity_in_stock: number
+  reorder_level: number
+  unit_cost?: number
+  cost_price?: number
+  selling_price?: number
+  description?: string
+  image?: string | null
+  images?: string[]
+  gallery?: string[]
+  is_visible_on_storefront?: boolean
+  created_at?: string
+  updated_at?: string
+}
+
+type ProductForm = {
+  product_name: string
+  product_code: string
   category: string
-  qty_in_stock: number
-  selling_price: number
-  unit_cost: number
   description: string
+  quantity_in_stock: number
+  reorder_level: number
+  unit_cost: number
+  selling_price: number
+  images: File[]
 }
 
-type CatalogColumn = 'product_name' | 'category' | 'qty_in_stock' | 'selling_price' | 'unit_cost' | 'description' | 'ignore'
+type StockMode = 'add' | 'reduce' | 'correct'
 
-const catalogFields: Array<{ value: CatalogColumn; label: string }> = [
-  { value: 'product_name', label: 'Product name' },
-  { value: 'category', label: 'Category' },
-  { value: 'qty_in_stock', label: 'Stock quantity' },
-  { value: 'selling_price', label: 'Selling price' },
-  { value: 'unit_cost', label: 'Unit cost' },
-  { value: 'description', label: 'Description' },
-  { value: 'ignore', label: 'Ignore column' },
-]
+const EMPTY_FORM: ProductForm = {
+  product_name: '',
+  product_code: '',
+  category: '',
+  description: '',
+  quantity_in_stock: 0,
+  reorder_level: 5,
+  unit_cost: 0,
+  selling_price: 0,
+  images: [],
+}
 
-const demoCatalog = `product_name,category,qty_in_stock,selling_price,unit_cost,description
-Premium Ankara,Textiles,18,18500,9500,Soft, premium fabric for event wear
-Leather Sandals,Footwear,12,24000,12000,Comfortable and durable everyday pair
-Gift Box Set,Home & Gift,28,12500,6200,Curated festive gift bundle
-Cedar Candle,Home & Gift,35,8900,4300,A warm, long-lasting candle for gifting`
+const PAGE_SIZE = 12
 
-function parseCsvLine(line: string) {
-  const cells: string[] = []
-  let current = ''
-  let insideQuotes = false
+function formatMoney(value: number) {
+  return `₦${Number(value || 0).toLocaleString('en-NG', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`
+}
 
-  for (let index = 0; index < line.length; index += 1) {
-    const character = line[index]
+function formatDate(value?: string) {
+  if (!value) return 'Recently'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return 'Recently'
+  return date.toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' })
+}
 
-    if (character === '"') {
-      if (insideQuotes && line[index + 1] === '"') {
-        current += '"'
-        index += 1
-      } else {
-        insideQuotes = !insideQuotes
-      }
-      continue
-    }
+function stockStatus(item: InventoryItem) {
+  const quantity = Number(item.quantity_in_stock || 0)
+  const threshold = Number(item.reorder_level || 0)
+  if (quantity <= 0) return 'out'
+  if (quantity <= threshold) return 'low'
+  return 'healthy'
+}
 
-    if (character === ',' && !insideQuotes) {
-      cells.push(current.trim())
-      current = ''
-      continue
-    }
-
-    current += character
+function StatusBadge({ status }: { status: 'healthy' | 'low' | 'out' }) {
+  const styles = {
+    healthy: 'bg-positive/10 text-positive',
+    low: 'bg-warning/10 text-warning',
+    out: 'bg-negative/10 text-negative',
   }
-
-  cells.push(current.trim())
-  return cells
+  const labels = { healthy: 'In stock', low: 'Low stock', out: 'Out of stock' }
+  return (
+    <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${styles[status]}`}>
+      {labels[status]}
+    </span>
+  )
 }
-
-function cleanNumber(raw: unknown, fallback = 0) {
-  if (typeof raw === 'number' && Number.isFinite(raw)) return raw
-  if (typeof raw === 'string') {
-    const normalized = raw.replace(/[^0-9.\-]/g, '')
-    const value = Number(normalized)
-    if (Number.isFinite(value)) return value
-  }
-
-  return fallback
-}
-
-function cleanAmountInput(value: string) {
-  const normalized = value.replace(/^0+(?=\d|$)/, '')
-  return normalized ? Number(normalized) || 0 : 0
-}
-
-function normalizeCatalogImportEntry(entry: Record<string, unknown>): CatalogImportItem | null {
-  const productName = String(entry.product_name ?? entry.name ?? entry.title ?? entry.item ?? '').trim()
-  if (!productName) return null
-
-  const qtyInStock = Math.max(0, Math.round(cleanNumber(entry.qty_in_stock ?? entry.quantity ?? entry.stock ?? entry.inventory ?? entry.quantity_in_stock, 0)))
-  const sellingPrice = Math.max(0, cleanNumber(entry.selling_price ?? entry.price ?? entry.amount ?? entry.unit_price ?? entry.sale_price, 0))
-  const unitCost = Math.max(0, cleanNumber(entry.unit_cost ?? entry.cost_price ?? entry.cost ?? entry.base_price, 0))
-
-  return {
-    product_name: productName,
-    category: String(entry.category ?? entry.type ?? entry.subcategory ?? '').trim(),
-    qty_in_stock: qtyInStock,
-    selling_price: sellingPrice,
-    unit_cost: unitCost,
-    description: String(entry.description ?? entry.details ?? entry.summary ?? '').trim(),
-  }
-}
-
-function parseCatalogImport(rawText: string): CatalogImportItem[] {
-  const cleaned = rawText.trim()
-  if (!cleaned) return []
-
-  try {
-    const parsed = JSON.parse(cleaned)
-    if (Array.isArray(parsed)) {
-      return parsed
-        .map((entry) => normalizeCatalogImportEntry((entry ?? {}) as Record<string, unknown>))
-        .filter((entry): entry is CatalogImportItem => Boolean(entry))
-    }
-
-    if (parsed && typeof parsed === 'object' && Array.isArray((parsed as Record<string, unknown>).items)) {
-      return ((parsed as Record<string, unknown>).items as unknown[])
-        .map((entry) => normalizeCatalogImportEntry((entry ?? {}) as Record<string, unknown>))
-        .filter((entry): entry is CatalogImportItem => Boolean(entry))
-    }
-  } catch {
-    // JSON parse failed; we will fall back to CSV/plain-text parsing below.
-  }
-
-  const lines = cleaned
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-
-  if (!lines.length) return []
-
-  const labeledValues: Record<string, string> = {}
-  lines.forEach((line) => {
-    const match = line.match(/^(product(?:\s+name)?|name|item|category|type|price|amount|selling\s+price|unit\s+price|stock|quantity|qty)\s*[:\-]\s*(.+)$/i)
-    if (match) labeledValues[match[1].toLowerCase().replace(/\s+/g, '')] = match[2].trim()
-  })
-  if (labeledValues.product || labeledValues.productname || labeledValues.name || labeledValues.item) {
-    const labeledItem = normalizeCatalogImportEntry({
-      product_name: labeledValues.product || labeledValues.productname || labeledValues.name || labeledValues.item,
-      category: labeledValues.category || labeledValues.type,
-      selling_price: labeledValues.price || labeledValues.amount || labeledValues.sellingprice || labeledValues.unitprice,
-      qty_in_stock: labeledValues.stock || labeledValues.quantity || labeledValues.qty,
-    })
-    return labeledItem ? [labeledItem] : []
-  }
-  const firstLine = lines[0].toLowerCase()
-  const isHeader = /product|name|category|price|stock|qty/i.test(firstLine)
-
-  const dataLines = isHeader ? lines.slice(1) : lines
-  if (!dataLines.length) return []
-
-  const headers = isHeader ? parseCsvLine(lines[0]).map((cell) => cell.toLowerCase().replace(/[^a-z]/g, '')) : []
-
-  const rows = dataLines.map((line) => parseCsvLine(line))
-
-  if (isHeader && headers.length >= 2) {
-    return rows
-      .map((cells) => {
-        const values: Record<string, string> = {}
-
-        headers.forEach((header, index) => {
-          values[header] = cells[index] ?? ''
-        })
-
-        return normalizeCatalogImportEntry({
-          product_name: values.productname ?? values.name ?? values.title ?? values.item ?? '',
-          category: values.category ?? values.type ?? values.subcategory ?? '',
-          qty_in_stock: values.qtyinstock ?? values.quantity ?? values.stock ?? values.inventory ?? '0',
-          selling_price: values.sellingprice ?? values.price ?? values.amount ?? values.unitprice ?? '0',
-          unit_cost: values.unitcost ?? values.costprice ?? values.cost ?? '0',
-          description: values.description ?? values.details ?? values.summary ?? '',
-        })
-      })
-      .filter((entry): entry is CatalogImportItem => Boolean(entry))
-  }
-
-  return rows
-    .map((cells) => {
-      const [maybeProduct, maybeCategoryOrPrice, maybePriceOrStock, maybeStockOrPrice, ...rest] = cells
-      const productName = maybeProduct ?? ''
-      if (!productName) return null
-
-      const category = maybeCategoryOrPrice && /[a-z]/i.test(maybeCategoryOrPrice) ? maybeCategoryOrPrice : ''
-      const sellingPrice = cleanNumber((category ? maybePriceOrStock : maybeCategoryOrPrice) ?? '0', 0)
-      const qtyInStock = cleanNumber((category ? maybeStockOrPrice : maybePriceOrStock) ?? '0', 0)
-      const description = rest.join(' ') || ''
-
-      return {
-        product_name: productName,
-        category,
-        qty_in_stock: Math.max(0, Math.round(qtyInStock)),
-        selling_price: Math.max(0, sellingPrice),
-        unit_cost: Math.max(0, sellingPrice * 0.55),
-        description,
-      }
-    })
-    .filter((entry): entry is CatalogImportItem => Boolean(entry))
-}
-
-function detectCatalogMapping(headers: string[]) {
-  return headers.map((header) => {
-    const normalized = header.toLowerCase().replace(/[^a-z]/g, '')
-    if (/product|item|title|name/.test(normalized)) return 'product_name' as CatalogColumn
-    if (/category|type|subcategory/.test(normalized)) return 'category' as CatalogColumn
-    if (/qty|quantity|stock|inventory/.test(normalized)) return 'qty_in_stock' as CatalogColumn
-    if (/selling|sale|price|amount|unitprice/.test(normalized)) return 'selling_price' as CatalogColumn
-    if (/cost|baseprice/.test(normalized)) return 'unit_cost' as CatalogColumn
-    if (/description|details|summary/.test(normalized)) return 'description' as CatalogColumn
-    return 'ignore' as CatalogColumn
-  })
-}
-
-function parseCatalogWithMapping(rawText: string, mapping: CatalogColumn[]) {
-  const lines = rawText.trim().split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
-  if (lines.length < 2) return parseCatalogImport(rawText)
-
-  const rows = lines.slice(1).map(parseCsvLine)
-  return rows
-    .map((cells) => {
-      const entry: Record<string, string> = {}
-      mapping.forEach((field, index) => {
-        if (field !== 'ignore') entry[field] = cells[index] ?? ''
-      })
-      return normalizeCatalogImportEntry(entry)
-    })
-    .filter((entry): entry is CatalogImportItem => Boolean(entry))
-}
-
 export default function InventoryPage() {
   const [business, setBusiness] = useState<any>(null)
-  const [inventory, setInventory] = useState<any[]>([])
+  const [inventory, setInventory] = useState<InventoryItem[]>([])
+  const [sales, setSales] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
-  const [dialogOpen, setDialogOpen] = useState(false)
-  const [editingId, setEditingId] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState('')
+
+  const [search, setSearch] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [category, setCategory] = useState('all')
+  const [status, setStatus] = useState<'all' | 'healthy' | 'low' | 'out'>('all')
+  const [sort, setSort] = useState('name-asc')
+  const [page, setPage] = useState(1)
+
+  const [productOpen, setProductOpen] = useState(false)
+  const [editingId, setEditingId] = useState<number | string | null>(null)
+  const [form, setForm] = useState<ProductForm>(EMPTY_FORM)
   const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
+  const [imagePreviews, setImagePreviews] = useState<string[]>([])
+
+  const [detailItem, setDetailItem] = useState<InventoryItem | null>(null)
+  const [stockItem, setStockItem] = useState<InventoryItem | null>(null)
+  const [stockMode, setStockMode] = useState<StockMode>('add')
+  const [stockAmount, setStockAmount] = useState('')
+  const [stockSaving, setStockSaving] = useState(false)
+  const [deleteItem, setDeleteItem] = useState<InventoryItem | null>(null)
+  const [deleteSaving, setDeleteSaving] = useState(false)
+
+  const [importOpen, setImportOpen] = useState(false)
   const [catalogText, setCatalogText] = useState('')
-  const [catalogPreview, setCatalogPreview] = useState<CatalogImportItem[]>([])
+  const [catalogPreview, setCatalogPreview] = useState<Array<{ product_name: string; category: string; qty_in_stock: number; unit_cost: number; selling_price: number; description: string }>>([])
   const [catalogImporting, setCatalogImporting] = useState(false)
-  const [catalogFileName, setCatalogFileName] = useState('')
-  const [catalogHeaders, setCatalogHeaders] = useState<string[]>([])
-  const [catalogMapping, setCatalogMapping] = useState<CatalogColumn[]>([])
+  const [metaConfigured, setMetaConfigured] = useState<boolean | null>(null)
   const [metaCatalogs, setMetaCatalogs] = useState<Array<{ id: string; name: string; product_count?: number }>>([])
   const [metaCatalogId, setMetaCatalogId] = useState('')
-  const [metaConfigured, setMetaConfigured] = useState<boolean | null>(null)
   const [metaDetail, setMetaDetail] = useState('')
   const [metaSyncing, setMetaSyncing] = useState(false)
-  const [showOtherImportOptions, setShowOtherImportOptions] = useState(false)
-  const [formData, setFormData] = useState({
-    product_name: '',
-    product_code: '',
-    category: '',
-    quantity_in_stock: 0,
-    reorder_level: 10,
-    unit_cost: 0,
-    selling_price: 0,
-    supplier_name: '',
-    supplier_contact: '',
-    description: '',
-    images: [] as File[],
-  })
 
   useEffect(() => {
-    loadData()
-  }, [])
+    const timeout = window.setTimeout(() => setDebouncedSearch(search.trim().toLowerCase()), 250)
+    return () => window.clearTimeout(timeout)
+  }, [search])
+
+  useEffect(() => {
+    return () => imagePreviews.forEach((preview) => preview.startsWith('blob:') && URL.revokeObjectURL(preview))
+  }, [imagePreviews])
+
+  useEffect(() => {
+    setPage(1)
+  }, [debouncedSearch, category, status, sort])
 
   const loadData = async () => {
+    setLoadError('')
     try {
       const businessData = await getBusiness()
       if (!businessData) {
         window.location.href = '/dashboard'
         return
       }
-
       setBusiness(businessData)
-      const result = await getInventory(businessData.id)
-      setInventory(result.data || [])
-      const metaResult = await getMetaCatalogs(businessData.id)
+      const [inventoryResult, salesResult, metaResult] = await Promise.all([
+        getInventory(businessData.id),
+        getSales(businessData.id),
+        getMetaCatalogs(businessData.id),
+      ])
+      if (!inventoryResult.success) {
+        setLoadError('error' in inventoryResult ? inventoryResult.error : 'Failed to load inventory')
+        setInventory([])
+      } else {
+        setInventory(inventoryResult.data || [])
+      }
+      setSales(salesResult.success ? salesResult.data || [] : [])
       if (metaResult.success) {
         setMetaConfigured(metaResult.data.configured)
         setMetaDetail(metaResult.data.detail || '')
@@ -288,595 +228,1214 @@ export default function InventoryPage() {
         setMetaCatalogId(metaResult.data.selected_catalog_id || metaResult.data.catalogs?.[0]?.id || '')
       } else {
         setMetaConfigured(true)
-        setMetaDetail(metaResult.error || 'We could not reach the WhatsApp catalog service.')
+        setMetaDetail(metaResult.error || 'The catalog service could not be reached.')
       }
     } catch (error) {
       console.error('[Inventory] Error:', error)
-      toast.error('Failed to load inventory')
+      setLoadError('Failed to load inventory')
     } finally {
       setLoading(false)
     }
   }
 
-  const handleOpenDialog = (item?: any) => {
-    if (item) {
-      setEditingId(item.id)
-      setFormData({
-        product_name: item.product_name,
-        product_code: item.product_code || '',
-        category: item.category || '',
-        quantity_in_stock: item.quantity_in_stock,
-        reorder_level: item.reorder_level || 10,
-        unit_cost: item.unit_cost || 0,
-        selling_price: item.selling_price || 0,
-        supplier_name: item.supplier_name || '',
-        supplier_contact: item.supplier_contact || '',
-        description: item.description || '',
-        images: [],
-      })
-    } else {
-      setEditingId(null)
-      setFormData({
-        product_name: '',
-        product_code: '',
-        category: '',
-        quantity_in_stock: 0,
-        reorder_level: 10,
-        unit_cost: 0,
-        selling_price: 0,
-        supplier_name: '',
-        supplier_contact: '',
-        description: '',
-        images: [],
-      })
-    }
-    setDialogOpen(true)
+  useEffect(() => {
+    void loadData()
+  }, [])
+
+  const openCreate = () => {
+    setEditingId(null)
+    setForm(EMPTY_FORM)
+    setImagePreviews([])
+    setProductOpen(true)
+  }
+
+  const openEdit = (item: InventoryItem) => {
+    setEditingId(item.id)
+    setForm({
+      product_name: item.product_name,
+      product_code: item.product_code || item.code || '',
+      category: item.category || '',
+      description: item.description || '',
+      quantity_in_stock: Number(item.quantity_in_stock || 0),
+      reorder_level: Number(item.reorder_level || 5),
+      unit_cost: Number(item.unit_cost ?? item.cost_price ?? 0),
+      selling_price: Number(item.selling_price || 0),
+      images: [],
+    })
+    setImagePreviews(item.images?.length ? item.images : item.image ? [item.image] : [])
+    setDetailItem(null)
+    setProductOpen(true)
+  }
+
+  const openDetail = (item: InventoryItem) => setDetailItem(item)
+
+  const openStock = (item: InventoryItem) => {
+    setStockItem(item)
+    setStockMode('add')
+    setStockAmount('')
   }
 
   const handleVoiceExtracted = (voiceData: any) => {
-    // Gemini extracts for inventory: product_name, quantity_in_stock, unit_cost, selling_price
-    setFormData((prev) => ({
-      ...prev,
-      product_name: voiceData.product_name || prev.product_name,
-      ...(voiceData.quantity_in_stock !== undefined && { quantity_in_stock: voiceData.quantity_in_stock }),
-      ...(voiceData.unit_cost !== undefined && { unit_cost: voiceData.unit_cost }),
-      ...(voiceData.selling_price !== undefined && { selling_price: voiceData.selling_price }),
+    setForm((current) => ({
+      ...current,
+      product_name: voiceData.product_name || current.product_name,
+      quantity_in_stock: voiceData.quantity_in_stock !== undefined ? Number(voiceData.quantity_in_stock) : current.quantity_in_stock,
+      unit_cost: voiceData.unit_cost !== undefined ? Number(voiceData.unit_cost) : current.unit_cost,
+      selling_price: voiceData.selling_price !== undefined ? Number(voiceData.selling_price) : current.selling_price,
     }))
   }
 
-  const handleCatalogPreview = () => {
-    const parsed = catalogMapping.length ? parseCatalogWithMapping(catalogText, catalogMapping) : parseCatalogImport(catalogText)
-
-    if (!parsed.length) {
-      toast.error('Add a CSV, JSON, or WhatsApp-style catalog snippet to preview importable products.')
-      return
-    }
-
-    setCatalogPreview(parsed)
-    toast.success(`Preview ready: ${parsed.length} products found.`)
-  }
-
-  const handleCatalogFile = async (file: File) => {
-    const text = await file.text()
-    setCatalogFileName(file.name)
-    setCatalogText(text)
-
-    if (file.name.toLowerCase().endsWith('.json')) {
-      setCatalogHeaders([])
-      setCatalogMapping([])
-      const parsed = parseCatalogImport(text)
-      setCatalogPreview(parsed)
-      if (!parsed.length) toast.error('This JSON file does not contain recognizable product records.')
-      return
-    }
-
-    const firstLine = text.split(/\r?\n/)[0] || ''
-    const headers = parseCsvLine(firstLine)
-    setCatalogHeaders(headers)
-    setCatalogMapping(detectCatalogMapping(headers))
-    setCatalogPreview([])
-  }
-
-  const handleMetaSync = async () => {
-    if (!metaCatalogId) {
-      toast.error('Choose a Meta catalog first.')
-      return
-    }
-
-    setMetaSyncing(true)
-    const result = await syncMetaCatalog(business.id, metaCatalogId)
-    setMetaSyncing(false)
-
-    if (result.success) {
-      toast.success(result.data.detail || 'Meta catalog synced into inventory.')
-      await loadData()
-    } else {
-      toast.error(result.error)
-    }
-  }
-
-  const handleCatalogImport = async () => {
-    if (!catalogPreview.length) {
-      toast.error('Preview a catalog before importing it.')
-      return
-    }
-
-    setCatalogImporting(true)
-
-    let created = 0
-    let failed = 0
-
-    for (const item of catalogPreview) {
-      const result = await addInventoryItem(business.id, {
-        product_name: item.product_name,
-        product_code: '',
-        category: item.category,
-        quantity_in_stock: item.qty_in_stock,
-        reorder_level: Math.max(5, Math.round(item.qty_in_stock * 0.2 || 5)),
-        unit_cost: item.unit_cost || item.selling_price * 0.55,
-        selling_price: item.selling_price || item.unit_cost,
-        description: item.description,
-      })
-
-      if (result.success) {
-        created += 1
-      } else {
-        failed += 1
-      }
-    }
-
-    setCatalogImporting(false)
-    setCatalogText('')
-    setCatalogPreview([])
-
-    if (created > 0) {
-      toast.success(`Imported ${created} items into inventory${failed ? ` (${failed} skipped)` : ''}.`)
-      await loadData()
-    }
-
-    if (!created) {
-      toast.error('Nothing was imported. Check the catalog format and try again.')
-    }
-  }
-
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const handleSaveProduct = async (event: React.FormEvent) => {
+    event.preventDefault()
     if (savingRef.current) return
-
-    if (!formData.product_name) {
+    if (!form.product_name.trim()) {
       toast.error('Product name is required')
+      return
+    }
+    if (!Number.isInteger(form.quantity_in_stock) || form.quantity_in_stock < 0) {
+      toast.error('Stock quantity cannot be negative')
+      return
+    }
+    if (!Number.isInteger(form.reorder_level) || form.reorder_level < 0) {
+      toast.error('Reorder level cannot be negative')
+      return
+    }
+    if (form.unit_cost < 0 || form.selling_price < 0) {
+      toast.error('Prices cannot be negative')
       return
     }
 
     savingRef.current = true
     setSaving(true)
     try {
-      if (editingId) {
-        const result = await updateInventoryItem(business.id, editingId, formData)
-        if (result.success) {
-          toast.success('Item updated successfully!')
-        } else {
-          toast.error(result.error)
-        }
-      } else {
-        const { reorder_level: _reorderLevel, ...newItem } = formData
-        const result = await addInventoryItem(business.id, newItem)
-        if (result.success) {
-          toast.success('Item added successfully!')
-        } else {
-          toast.error(result.error)
-        }
+      const payload = {
+        product_name: form.product_name.trim(),
+        product_code: form.product_code.trim(),
+        category: form.category.trim(),
+        description: form.description.trim(),
+        quantity_in_stock: form.quantity_in_stock,
+        reorder_level: form.reorder_level,
+        unit_cost: form.unit_cost,
+        selling_price: form.selling_price,
+        images: form.images,
+      }
+      const result = editingId
+        ? await updateInventoryItem(business.id, String(editingId), payload)
+        : await addInventoryItem(business.id, payload)
+
+      if (!result.success) {
+        toast.error(result.error)
+        return
       }
 
-      setDialogOpen(false)
-      loadData()
+      toast.success(editingId ? 'Product updated' : 'Product added')
+      setProductOpen(false)
+      await loadData()
     } catch (error) {
-      console.error('[Inventory] Error:', error)
-      toast.error('An error occurred')
+      console.error('[Inventory] Save error:', error)
+      toast.error('The product could not be saved')
     } finally {
       savingRef.current = false
       setSaving(false)
     }
   }
 
+  const handleImageChange = (files: FileList | null) => {
+    const selected = Array.from(files || []).slice(0, 6)
+    setForm((current) => ({ ...current, images: selected }))
+    imagePreviews.forEach((preview) => preview.startsWith('blob:') && URL.revokeObjectURL(preview))
+    setImagePreviews(selected.map((file) => URL.createObjectURL(file)))
+  }
+
+  const handleStockAdjust = async () => {
+    if (!stockItem) return
+    const amount = Number(stockAmount)
+    if (!Number.isInteger(amount) || amount < 0) {
+      toast.error('Enter a valid stock quantity')
+      return
+    }
+
+    const current = Number(stockItem.quantity_in_stock || 0)
+    const resulting =
+      stockMode === 'add'
+        ? current + amount
+        : stockMode === 'reduce'
+          ? current - amount
+          : amount
+    if (resulting < 0) {
+      toast.error('The resulting quantity cannot be negative')
+      return
+    }
+
+    setStockSaving(true)
+    try {
+      const result = await updateInventoryItem(business.id, String(stockItem.id), {
+        quantity_in_stock: resulting,
+      })
+      if (!result.success) {
+        toast.error(result.error)
+        return
+      }
+      toast.success(
+        stockMode === 'add'
+          ? `Added ${amount} to ${stockItem.product_name}`
+          : stockMode === 'reduce'
+            ? `Removed ${amount} from ${stockItem.product_name}`
+            : `Stock corrected to ${amount}`,
+      )
+      setStockItem(null)
+      setStockAmount('')
+      await loadData()
+    } finally {
+      setStockSaving(false)
+    }
+  }
+
+  const handleDelete = async () => {
+    if (!deleteItem) return
+    setDeleteSaving(true)
+    try {
+      const result = await deleteInventoryItem(business.id, String(deleteItem.id))
+      if (!result.success) {
+        toast.error(result.error)
+        return
+      }
+      toast.success(`${deleteItem.product_name} deleted`)
+      setDeleteItem(null)
+      setDetailItem(null)
+      await loadData()
+    } finally {
+      setDeleteSaving(false)
+    }
+  }
+
+  const parseCatalog = (text: string) => {
+    const cleaned = text.trim()
+    if (!cleaned) return []
+    try {
+      const parsed = JSON.parse(cleaned)
+      const entries = Array.isArray(parsed) ? parsed : Array.isArray(parsed.items) ? parsed.items : []
+      return entries
+        .map((entry: any) => ({
+          product_name: String(entry.product_name || entry.name || entry.title || '').trim(),
+          category: String(entry.category || '').trim(),
+          qty_in_stock: Math.max(0, Math.round(Number(entry.qty_in_stock ?? entry.quantity ?? entry.stock ?? 0))),
+          unit_cost: Math.max(0, Number(entry.unit_cost ?? entry.cost_price ?? 0)),
+          selling_price: Math.max(0, Number(entry.selling_price ?? entry.price ?? 0)),
+          description: String(entry.description || '').trim(),
+        }))
+        .filter((entry: { product_name: string }) => Boolean(entry.product_name))
+    } catch {
+      const lines = cleaned.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+      if (lines.length < 2) return []
+      const headers = lines[0].split(',').map((header) => header.trim().toLowerCase().replace(/[^a-z]/g, ''))
+      return lines.slice(1).map((line) => {
+        const cells = line.split(',').map((cell) => cell.trim())
+        const entry: Record<string, string> = {}
+        headers.forEach((header, index) => {
+          entry[header] = cells[index] || ''
+        })
+        const selling = Number(entry.sellingprice || entry.price || entry.amount || 0)
+        const cost = Number(entry.unitcost || entry.costprice || entry.cost || 0)
+        return {
+          product_name: entry.productname || entry.name || entry.title || '',
+          category: entry.category || '',
+          qty_in_stock: Math.max(0, Math.round(Number(entry.qtyinstock || entry.quantity || entry.stock || 0))),
+          unit_cost: cost,
+          selling_price: selling,
+          description: entry.description || '',
+        }
+      }).filter((entry) => Boolean(entry.product_name))
+    }
+  }
+
+  const handleCatalogFile = async (file: File) => {
+    const text = await file.text()
+    setCatalogText(text)
+    setCatalogPreview(parseCatalog(text))
+  }
+
+  const handleCatalogPreview = () => {
+    const preview = parseCatalog(catalogText)
+    setCatalogPreview(preview)
+    if (!preview.length) toast.error('No recognizable products were found')
+  }
+
+  const handleCatalogImport = async () => {
+    if (!catalogPreview.length) {
+      toast.error('Preview a catalog before importing')
+      return
+    }
+    setCatalogImporting(true)
+    let created = 0
+    let failed = 0
+    for (const item of catalogPreview) {
+      const result = await addInventoryItem(business.id, {
+        product_name: item.product_name,
+        product_code: '',
+        category: item.category,
+        quantity_in_stock: item.qty_in_stock,
+        reorder_level: 5,
+        unit_cost: item.unit_cost,
+        selling_price: item.selling_price,
+        description: item.description,
+      })
+      if (result.success) created += 1
+      else failed += 1
+    }
+    setCatalogImporting(false)
+    setCatalogPreview([])
+    setCatalogText('')
+    if (created) {
+      toast.success(`Imported ${created} products${failed ? `; ${failed} could not be imported` : ''}`)
+      await loadData()
+    } else {
+      toast.error('No products were imported')
+    }
+  }
+
+  const handleMetaSync = async () => {
+    if (!metaCatalogId) {
+      toast.error('Choose a Meta catalog first')
+      return
+    }
+    setMetaSyncing(true)
+    const result = await syncMetaCatalog(business.id, metaCatalogId)
+    setMetaSyncing(false)
+    if (result.success) {
+      toast.success(result.data.detail || 'Catalog synced')
+      await loadData()
+    } else {
+      toast.error(result.error)
+    }
+  }
+
+  const metrics = useMemo(() => {
+    const totalQuantity = inventory.reduce((sum, item) => sum + Number(item.quantity_in_stock || 0), 0)
+    const low = inventory.filter((item) => stockStatus(item) === 'low').length
+    const out = inventory.filter((item) => stockStatus(item) === 'out').length
+    const healthy = inventory.filter((item) => stockStatus(item) === 'healthy').length
+    const costValue = inventory.reduce(
+      (sum, item) => sum + Number(item.unit_cost ?? item.cost_price ?? 0) * Number(item.quantity_in_stock || 0),
+      0,
+    )
+    return { totalQuantity, low, out, healthy, costValue }
+  }, [inventory])
+
+  const categories = useMemo(
+    () => Array.from(new Set(inventory.map((item) => item.category?.trim()).filter((value): value is string => Boolean(value)))).sort(),
+    [inventory],
+  )
+
+  const filteredInventory = useMemo(() => {
+    const searchText = debouncedSearch.toLowerCase()
+    const result = inventory.filter((item) => {
+      const code = item.product_code || item.code || ''
+      const matchesSearch =
+        !searchText ||
+        item.product_name.toLowerCase().includes(searchText) ||
+        code.toLowerCase().includes(searchText)
+      const matchesCategory = category === 'all' || item.category === category
+      const matchesStatus = status === 'all' || stockStatus(item) === status
+      return matchesSearch && matchesCategory && matchesStatus
+    })
+
+    return [...result].sort((a, b) => {
+      if (sort === 'name-desc') return b.product_name.localeCompare(a.product_name)
+      if (sort === 'price-asc') return Number(a.selling_price || 0) - Number(b.selling_price || 0)
+      if (sort === 'price-desc') return Number(b.selling_price || 0) - Number(a.selling_price || 0)
+      if (sort === 'quantity-asc') return Number(a.quantity_in_stock || 0) - Number(b.quantity_in_stock || 0)
+      if (sort === 'quantity-desc') return Number(b.quantity_in_stock || 0) - Number(a.quantity_in_stock || 0)
+      if (sort === 'updated-desc') return String(b.updated_at || '').localeCompare(String(a.updated_at || ''))
+      return a.product_name.localeCompare(b.product_name)
+    })
+  }, [inventory, debouncedSearch, category, status, sort])
+
+  const totalPages = Math.max(1, Math.ceil(filteredInventory.length / PAGE_SIZE))
+  const pagedInventory = filteredInventory.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+
+  const attentionItems = inventory
+    .filter((item) => stockStatus(item) === 'out' || stockStatus(item) === 'low')
+    .sort((a, b) => Number(a.quantity_in_stock || 0) - Number(b.quantity_in_stock || 0))
+    .slice(0, 5)
+
+  const recentlyUpdated = [...inventory]
+    .sort((a, b) => String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || '')))
+    .slice(0, 5)
+
+  const stockAmountNumber = Number(stockAmount)
+  const stockResult =
+    stockItem
+      ? stockMode === 'add'
+        ? Number(stockItem.quantity_in_stock || 0) + (Number.isFinite(stockAmountNumber) ? stockAmountNumber : 0)
+        : stockMode === 'reduce'
+          ? Number(stockItem.quantity_in_stock || 0) - (Number.isFinite(stockAmountNumber) ? stockAmountNumber : 0)
+          : (Number.isFinite(stockAmountNumber) ? stockAmountNumber : 0)
+      : 0
+
   if (loading) {
     return (
-      <div className="dashboard-page flex items-center justify-center">
-        <div className="text-text-secondary">Loading your inventory...</div>
+      <div className="dashboard-page">
+        <PageSkeleton />
       </div>
     )
   }
 
-  const lowStockItems = inventory.filter((item) => item.quantity_in_stock <= (item.reorder_level || 10))
-  const inventoryValue = inventory.reduce(
-    (sum, item) => sum + Number(item.selling_price || item.unit_cost || 0) * Number(item.quantity_in_stock || 0),
-    0,
-  )
-
   return (
-    <div className="dashboard-page md:pl-8">
-      <main className="mx-auto max-w-7xl">
-        <div className="mb-8 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+    <div className="dashboard-page">
+      <main className="mx-auto max-w-7xl space-y-6">
+        <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h1 className="font-display text-3xl font-semibold text-ink md:text-4xl">Inventory</h1>
-            <p className="mt-2 text-text-secondary">Know what is on the shelf before a customer asks for it.</p>
+            <div className="flex items-center gap-2">
+              <h1 className="font-display text-3xl font-semibold text-ink md:text-4xl">Inventory</h1>
+              <span className="rounded-full border border-border bg-surface px-2.5 py-1 text-xs font-semibold text-text-secondary">
+                {inventory.length} products
+              </span>
+            </div>
+            <p className="mt-2 text-sm text-text-secondary md:text-base">
+              Know what is on the shelf and what needs attention.
+            </p>
           </div>
-          <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-            <DialogTrigger asChild>
-              <Button
-                onClick={() => handleOpenDialog()}
-                className="dashboard-primary"
-              >
-                <Plus className="w-4 h-4 mr-2" />
-                Add Item
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="dashboard-panel max-w-2xl">
-              <DialogHeader>
-                  <DialogTitle className="font-display text-ink">
-                  {editingId ? 'Edit Item' : 'Add New Item'}
-                </DialogTitle>
-              </DialogHeader>
-              <form onSubmit={handleSave} className="space-y-4 max-h-96 overflow-y-auto">
-                <div className="flex justify-between items-center">
-                  <h3 className="font-medium text-black">Item information</h3>
-                  {!editingId && (
-                    <VoiceInputButton
-                      context="inventory"
-                      businessId={business.id}
-                      onExtracted={handleVoiceExtracted}
-                      className="text-xs"
-                    />
-                  )}
-                </div>
-                <div>
-                  <Label className="text-black">Product Name *</Label>
-                  <Input
-                    value={formData.product_name}
-                    onChange={(e) =>
-                      setFormData({ ...formData, product_name: e.target.value })
-                    }
-                    className="dashboard-input mt-1"
-                    placeholder="Product name"
-                    required
-                  />
-                </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setImportOpen(true)} className="min-h-11">
+              <Upload className="mr-2 h-4 w-4" />
+              Import
+            </Button>
+            <Button onClick={openCreate} className="dashboard-primary min-h-11">
+              <Plus className="mr-2 h-4 w-4" />
+              Add Product
+            </Button>
+          </div>
+        </header>
 
-                <div>
-                  <Label className="text-black">Product description</Label>
-                  <textarea
-                    value={formData.description}
-                    onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                    className="dashboard-input mt-1 min-h-24 w-full px-3 py-2 text-sm"
-                    placeholder="What should customers know about this product?"
-                  />
-                </div>
-
-                <div>
-                  <Label className="text-black">Product photos</Label>
-                  <Input type="file" accept="image/*" multiple onChange={(e) => setFormData({ ...formData, images: Array.from(e.target.files || []).slice(0, 6) })} className="dashboard-input mt-1" />
-                  <p className="mt-1 text-xs text-text-muted">Choose up to 6 photos. The first photo is the storefront cover.</p>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <Label className="text-black">Product Code</Label>
-                    <Input
-                      value={formData.product_code}
-                      onChange={(e) =>
-                        setFormData({ ...formData, product_code: e.target.value })
-                      }
-                      className="dashboard-input mt-1"
-                      placeholder="SKU or code"
-                    />
-                  </div>
-                  <div>
-                    <Label className="text-black">Category</Label>
-                    <Input
-                      value={formData.category}
-                      onChange={(e) =>
-                        setFormData({ ...formData, category: e.target.value })
-                      }
-                      className="dashboard-input mt-1"
-                      placeholder="e.g., Electronics"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <Label className="text-black">Quantity in Stock</Label>
-                    <Input
-                      type="number"
-                      value={formData.quantity_in_stock}
-                      onChange={(e) =>
-                        setFormData({ ...formData, quantity_in_stock: parseInt(e.target.value) })
-                      }
-                      className="dashboard-input mt-1"
-                      placeholder="0"
-                    />
-                  </div>
-                  {editingId && (
-                    <div>
-                      <Label className="text-black">Reorder Level</Label>
-                      <Input
-                        type="number"
-                        value={formData.reorder_level}
-                        onChange={(e) =>
-                          setFormData({ ...formData, reorder_level: parseInt(e.target.value) })
-                        }
-                        className="dashboard-input mt-1"
-                        placeholder="10"
-                      />
-                    </div>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <Label className="text-black">Unit Cost (₦)</Label>
-                    <Input
-                      type="number"
-                      step="0.01"
-                      value={formData.unit_cost}
-                      onChange={(e) => setFormData({ ...formData, unit_cost: normalizeAmountInput(e.target.value) })}
-                      className="dashboard-input mt-1"
-                      placeholder="0.00"
-                    />
-                  </div>
-                  <div>
-                    <Label className="text-black">Selling Price (₦)</Label>
-                    <Input
-                      type="number"
-                      step="0.01"
-                      value={formData.selling_price}
-                      onChange={(e) => setFormData({ ...formData, selling_price: normalizeAmountInput(e.target.value) })}
-                      className="dashboard-input mt-1"
-                      placeholder="0.00"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <Label className="text-slate-300">Supplier Name</Label>
-                  <Input
-                    value={formData.supplier_name}
-                    onChange={(e) =>
-                      setFormData({ ...formData, supplier_name: e.target.value })
-                    }
-                    className="dashboard-input mt-1"
-                    placeholder="Supplier name"
-                  />
-                </div>
-
-                <div>
-                  <Label className="text-slate-300">Supplier Contact</Label>
-                  <Input
-                    value={formData.supplier_contact}
-                    onChange={(e) =>
-                      setFormData({ ...formData, supplier_contact: e.target.value })
-                    }
-                    className="dashboard-input mt-1"
-                    placeholder="Phone or email"
-                  />
-                </div>
-
-                <LoadingButton type="submit" loading={saving} className="dashboard-primary w-full">{editingId ? 'Update Item' : 'Add Item'}</LoadingButton>
-              </form>
-            </DialogContent>
-          </Dialog>
-        </div>
-
-        {/* Low Stock Alert */}
-        {lowStockItems.length > 0 && (
-          <Card className="bg-red-500/10 border-red-500/30 mb-8">
-            <CardContent className="border border-warning/25 bg-warning/5 p-6 flex items-start gap-4">
-              <AlertTriangle className="w-5 h-5 text-warning flex-shrink-0 mt-0.5" />
-              <div>
-                <p className="text-warning font-semibold">{lowStockItems.length} items low in stock</p>
-                <p className="text-text-secondary text-sm">Review these items before the next customer asks for them.</p>
-              </div>
-            </CardContent>
-          </Card>
+        {loadError && (
+          <div className="flex items-center justify-between rounded-xl border border-negative/20 bg-negative/5 px-4 py-3 text-sm text-negative">
+            <span>{loadError}</span>
+            <Button variant="outline" size="sm" onClick={() => void loadData()}>
+              <RefreshCw className="mr-2 h-4 w-4" />
+              Retry
+            </Button>
+          </div>
         )}
 
-        {/* Quick Restock Grid */}
-        <QuickRestockGrid items={inventory} businessId={business.id} onRestockAdded={loadData} />
+        <section aria-label="Inventory performance" className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+          {[
+            { label: 'Total products', value: inventory.length, icon: Package, tone: 'text-blue' },
+            { label: 'Units in stock', value: metrics.totalQuantity, icon: PackageCheck, tone: 'text-positive' },
+            { label: 'Low stock', value: metrics.low, icon: AlertTriangle, tone: 'text-warning' },
+            { label: 'Out of stock', value: metrics.out, icon: PackageMinus, tone: 'text-negative' },
+            { label: 'Inventory cost value', value: formatMoney(metrics.costValue), icon: CircleDollarSign, tone: 'text-blue', wide: true },
+          ].map((metric) => (
+            <article key={metric.label} className={`dashboard-panel p-4 ${metric.wide ? 'col-span-2 lg:col-span-1' : ''}`}>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-medium text-text-muted">{metric.label}</p>
+                <metric.icon className={`h-4 w-4 shrink-0 ${metric.tone}`} />
+              </div>
+              <p className={`mt-3 font-mono text-xl font-semibold text-ink ${metric.wide ? 'break-words text-lg' : ''}`}>
+                {metric.value}
+              </p>
+            </article>
+          ))}
+        </section>
 
-        <Card className="dashboard-panel mb-8 overflow-hidden">
-          <CardHeader>
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <section className="grid gap-4 lg:grid-cols-[1.25fr_0.75fr]">
+          <article className="dashboard-panel p-5">
+            <div className="flex items-start justify-between">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#25D366]">WhatsApp catalog</p>
-                <CardTitle className="mt-2 font-display text-ink">Bring your products into Vendari</CardTitle>
-                <p className="mt-2 max-w-xl text-sm leading-6 text-text-secondary">Connect your WhatsApp Business catalog and your products, prices, and pictures will appear in your inventory.</p>
+                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-text-muted">Stock health</p>
+                <h2 className="mt-1 font-display text-xl font-semibold text-ink">
+                  {inventory.length ? 'Your stock position' : 'No stock position yet'}
+                </h2>
               </div>
-              <MessageCircle className="hidden h-12 w-12 shrink-0 rounded-2xl bg-[#25D366]/10 p-2.5 text-[#25D366] sm:block" />
+              {inventory.length > 0 && (
+                <span className="rounded-full bg-positive/10 px-2.5 py-1 text-xs font-semibold text-positive">
+                  {Math.round((metrics.healthy / inventory.length) * 100)}% healthy
+                </span>
+              )}
             </div>
-          </CardHeader>
-          <CardContent>
-            <div className="rounded-2xl border border-[#25D366]/25 bg-[#25D366]/5 p-4 sm:p-5">
-              <div className="grid gap-5 lg:grid-cols-[1fr_0.85fr] lg:items-center">
-                <div>
-                  <div className="flex items-center gap-2"><MessageCircle className="h-5 w-5 text-[#25D366]" /><p className="font-display text-xl font-semibold text-ink">Connect your catalog</p></div>
-                  <p className="mt-2 text-sm leading-6 text-text-secondary">We will look for the catalog connected to your WhatsApp Business account. Choose it, then tap import. Your existing inventory stays safe.</p>
-                  <div className="mt-4 grid gap-2 text-sm text-text-secondary sm:grid-cols-3">
-                    {['Choose your catalog', 'Review your products', 'Start selling'].map((step, index) => <div key={step} className="flex items-center gap-2"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-xs font-semibold text-[#25D366] shadow-sm">{index + 1}</span><span>{step}</span></div>)}
-                  </div>
+            {inventory.length > 0 ? (
+              <>
+                <div className="mt-5 flex h-3 overflow-hidden rounded-full bg-bg">
+                  {metrics.healthy > 0 && (
+                    <div className="bg-positive" style={{ width: `${(metrics.healthy / inventory.length) * 100}%` }} />
+                  )}
+                  {metrics.low > 0 && (
+                    <div className="bg-warning" style={{ width: `${(metrics.low / inventory.length) * 100}%` }} />
+                  )}
+                  {metrics.out > 0 && (
+                    <div className="bg-negative" style={{ width: `${(metrics.out / inventory.length) * 100}%` }} />
+                  )}
                 </div>
-                <div className="rounded-xl border border-white/80 bg-surface p-3">
-                  {metaConfigured === false ? <div><p className="text-sm font-semibold text-ink">Ready when you are</p><p className="mt-1 text-xs leading-5 text-text-secondary">Your WhatsApp connection has not been turned on yet. Ask the Vendari team to connect it for your business.</p><a href="tel:09016615446" className="mt-3 inline-flex text-sm font-semibold text-[#25D366] hover:underline">Talk to Vendari</a></div> : <div className="space-y-2"><label className="block text-xs font-semibold text-text-muted">Your WhatsApp catalog</label>{metaDetail && !metaCatalogs.length && <p className="rounded-lg border border-warning/25 bg-warning/5 px-3 py-2 text-xs leading-5 text-text-secondary">{metaDetail}</p>}{metaCatalogs.length > 0 ? <select value={metaCatalogId} onChange={(event) => setMetaCatalogId(event.target.value)} className="dashboard-input w-full text-sm"><option value="">Choose a catalog</option>{metaCatalogs.map((catalog) => <option key={catalog.id} value={catalog.id}>{catalog.name}{catalog.product_count ? ` (${catalog.product_count} products)` : ''}</option>)}</select> : !metaDetail && <p className="text-xs leading-5 text-text-secondary">No catalog was returned for this WhatsApp Business Account.</p>}<Button type="button" onClick={handleMetaSync} disabled={!metaCatalogId || metaSyncing} className="w-full bg-[#25D366] text-white hover:bg-[#1fb958]"><RefreshCw className={`mr-2 h-4 w-4 ${metaSyncing ? 'animate-spin' : ''}`} />{metaSyncing ? 'Bringing products in...' : 'Connect and import products'}</Button></div>}
-                </div>
-              </div>
-            </div>
-
-            <button type="button" onClick={() => setShowOtherImportOptions((current) => !current)} className="mt-5 flex w-full items-center justify-between rounded-xl border border-border bg-bg px-4 py-3 text-left text-sm font-semibold text-ink">
-              <span>Have a catalog file instead?</span><ChevronDown className={`h-4 w-4 text-text-muted transition-transform ${showOtherImportOptions ? 'rotate-180' : ''}`} />
-            </button>
-
-            {showOtherImportOptions && <div className="mt-3 grid gap-4 lg:grid-cols-[1.3fr_0.7fr]">
-              <div className="rounded-2xl border border-border bg-bg p-3 sm:p-4">
-                <p className="mb-1 text-sm font-semibold text-ink">Add products from a file</p>
-                <p className="mb-3 text-xs leading-5 text-text-secondary">Use this when someone has already sent you a product list. You can check everything before it is added.</p>
-                <label
-                  htmlFor="catalog-file"
-                  onDragOver={(event) => event.preventDefault()}
-                  onDrop={(event) => {
-                    event.preventDefault()
-                    const file = event.dataTransfer.files[0]
-                    if (file) void handleCatalogFile(file)
-                  }}
-                  className="mb-3 flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-blue/40 bg-blue/5 px-3 py-3 text-sm text-text-secondary transition hover:border-blue hover:bg-blue/10"
-                >
-                  <UploadCloud className="h-5 w-5 shrink-0 text-blue" />
-                  <span className="min-w-0 flex-1"><strong className="block text-ink">Drop your product list here</strong><span className="text-xs">or tap to choose a file</span></span>
-                  {catalogFileName && <span className="max-w-28 truncate text-xs font-semibold text-blue">{catalogFileName}</span>}
-                  <input id="catalog-file" type="file" accept=".csv,.json,text/csv,application/json" className="sr-only" onChange={(event) => { const file = event.target.files?.[0]; if (file) void handleCatalogFile(file) }} />
-                </label>
-                <textarea
-                  value={catalogText}
-                  onChange={(event) => setCatalogText(event.target.value)}
-                  placeholder={'product_name,category,qty_in_stock,selling_price,unit_cost,description\nPremium Ankara,Textiles,18,18500,9500,Premium fabric'}
-                  className="min-h-[180px] w-full rounded-xl border border-border bg-surface px-3 py-3 text-sm text-ink outline-none ring-0 transition focus:border-blue"
-                />
-                {catalogHeaders.length > 0 && (
-                  <div className="mt-3 rounded-xl border border-border bg-surface p-3">
-                    <div className="flex items-center gap-2"><GripVertical className="h-4 w-4 text-blue" /><p className="text-xs font-semibold text-text-muted">Tell us what each column means</p></div>
-                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                      {catalogHeaders.map((header, index) => (
-                        <label key={`${header}-${index}`} className="flex items-center gap-2 text-xs text-text-secondary">
-                          <span className="min-w-0 flex-1 truncate font-medium text-ink">{header || `Column ${index + 1}`}</span>
-                          <select value={catalogMapping[index] || 'ignore'} onChange={(event) => setCatalogMapping((current) => current.map((value, mappingIndex) => mappingIndex === index ? event.target.value as CatalogColumn : value))} className="dashboard-input h-9 max-w-[145px] text-xs">
-                            {catalogFields.map((field) => <option key={field.value} value={field.value}>{field.label}</option>)}
-                          </select>
-                        </label>
-                      ))}
+                <div className="mt-4 grid grid-cols-3 gap-2">
+                  {[
+                    { label: 'In stock', value: metrics.healthy, color: 'bg-positive' },
+                    { label: 'Low stock', value: metrics.low, color: 'bg-warning' },
+                    { label: 'Out of stock', value: metrics.out, color: 'bg-negative' },
+                  ].map((item) => (
+                    <div key={item.label} className="rounded-lg bg-bg px-3 py-3">
+                      <div className="flex items-center gap-2 text-xs text-text-secondary">
+                        <span className={`h-2 w-2 rounded-full ${item.color}`} />
+                        {item.label}
+                      </div>
+                      <p className="mt-1 font-mono text-lg font-semibold text-ink">{item.value}</p>
                     </div>
-                  </div>
-                )}
-                <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-                  <Button type="button" onClick={handleCatalogPreview} className="dashboard-primary flex-1">Preview import</Button>
-                  <Button
+                  ))}
+                </div>
+              </>
+            ) : (
+              <div className="mt-5 rounded-xl bg-bg px-4 py-6 text-sm text-text-secondary">
+                Add a product to start tracking stock health.
+              </div>
+            )}
+          </article>
+
+          <article className="dashboard-panel p-5">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-text-muted">Needs attention</p>
+                <h2 className="mt-1 font-display text-xl font-semibold text-ink">{attentionItems.length} alerts</h2>
+              </div>
+              <AlertTriangle className="h-5 w-5 text-warning" />
+            </div>
+            {attentionItems.length ? (
+              <div className="mt-4 space-y-2">
+                {attentionItems.map((item) => {
+                  const itemStatus = stockStatus(item)
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => openDetail(item)}
+                      className="flex min-h-14 w-full items-center gap-3 rounded-lg border border-border px-3 py-2 text-left transition hover:border-blue/40 hover:bg-bg"
+                    >
+                      <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${itemStatus === 'out' ? 'bg-negative' : 'bg-warning'}`} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold text-ink">{item.product_name}</span>
+                        <span className="text-xs text-text-muted">
+                          {itemStatus === 'out'
+                            ? 'No units left'
+                            : `${item.quantity_in_stock} left · reorder at ${item.reorder_level}`}
+                        </span>
+                      </span>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-text-muted" />
+                    </button>
+                  )
+                })}
+              </div>
+            ) : (
+              <div className="mt-4 flex min-h-32 flex-col items-center justify-center rounded-xl bg-positive/5 text-center">
+                <PackageCheck className="h-7 w-7 text-positive" />
+                <p className="mt-2 text-sm font-semibold text-ink">Stock looks healthy</p>
+                <p className="mt-1 text-xs text-text-muted">No products are below their reorder level.</p>
+              </div>
+            )}
+          </article>
+        </section>
+
+        <section className="grid gap-4 lg:grid-cols-[1fr_1fr]">
+          <article className="dashboard-panel p-5">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-text-muted">Recent updates</p>
+                <h2 className="mt-1 font-display text-lg font-semibold text-ink">Latest product activity</h2>
+              </div>
+              <RefreshCw className="h-4 w-4 text-text-muted" />
+            </div>
+            {recentlyUpdated.length ? (
+              <div className="mt-4 divide-y divide-border">
+                {recentlyUpdated.map((item) => (
+                  <button
+                    key={item.id}
                     type="button"
-                    variant="outline"
-                    onClick={handleCatalogImport}
-                    disabled={!catalogPreview.length || catalogImporting}
-                    className="flex-1"
+                    onClick={() => openDetail(item)}
+                    className="flex min-h-14 w-full items-center gap-3 py-2 text-left"
                   >
-                    {catalogImporting ? 'Importing...' : `Import ${catalogPreview.length} products`}
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-bg">
+                      {item.image ? (
+                        <img src={item.image} alt="" className="h-full w-full object-cover" />
+                      ) : (
+                        <Package className="h-5 w-5 text-text-muted" />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-ink">{item.product_name}</p>
+                      <p className="text-xs text-text-muted">Updated {formatDate(item.updated_at || item.created_at)}</p>
+                    </div>
+                    <StatusBadge status={stockStatus(item)} />
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-5 rounded-xl bg-bg px-4 py-6 text-center text-sm text-text-secondary">
+                Recent product activity will appear here.
+              </p>
+            )}
+          </article>
+
+          <article className="dashboard-panel p-5">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-text-muted">Sales-linked stock</p>
+                <h2 className="mt-1 font-display text-lg font-semibold text-ink">Recent stock reductions</h2>
+              </div>
+              <ArrowDownUp className="h-4 w-4 text-text-muted" />
+            </div>
+            {sales.length ? (
+              <div className="mt-4 divide-y divide-border">
+                {sales.slice(0, 5).map((sale) => (
+                  <div key={sale.id} className="flex min-h-14 items-center gap-3 py-2">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-negative/10">
+                      <Minus className="h-4 w-4 text-negative" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-ink">{sale.product_name}</p>
+                      <p className="text-xs text-text-muted">{formatDate(sale.sold_at)}</p>
+                    </div>
+                    <p className="font-mono text-sm font-semibold text-negative">−{Number(sale.quantity || 0)}</p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-5 rounded-xl bg-bg px-4 py-6 text-center text-sm text-text-secondary">
+                Stock reductions from recorded sales will appear here.
+              </p>
+            )}
+          </article>
+        </section>
+
+        <section className="dashboard-panel overflow-hidden" aria-label="Product catalogue">
+          <div className="border-b border-border p-4 md:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-text-muted">Catalogue</p>
+                <h2 className="mt-1 font-display text-xl font-semibold text-ink">Products</h2>
+              </div>
+              <span className="text-xs text-text-muted">{filteredInventory.length} of {inventory.length}</span>
+            </div>
+            <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(180px,1fr)_180px_170px_190px]">
+              <label className="relative">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
+                <span className="sr-only">Search products</span>
+                <Input
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Search name or SKU"
+                  className="h-11 pl-9"
+                />
+              </label>
+              <select
+                value={category}
+                onChange={(event) => setCategory(event.target.value)}
+                className="dashboard-input h-11 w-full px-3 text-sm"
+                aria-label="Filter by category"
+              >
+                <option value="all">All categories</option>
+                {categories.map((value) => (
+                  <option key={value} value={value}>{value}</option>
+                ))}
+              </select>
+              <select
+                value={status}
+                onChange={(event) => setStatus(event.target.value as typeof status)}
+                className="dashboard-input h-11 w-full px-3 text-sm"
+                aria-label="Filter by stock status"
+              >
+                <option value="all">All stock states</option>
+                <option value="healthy">In stock</option>
+                <option value="low">Low stock</option>
+                <option value="out">Out of stock</option>
+              </select>
+              <select
+                value={sort}
+                onChange={(event) => setSort(event.target.value)}
+                className="dashboard-input h-11 w-full px-3 text-sm"
+                aria-label="Sort products"
+              >
+                <option value="name-asc">Name: A to Z</option>
+                <option value="name-desc">Name: Z to A</option>
+                <option value="price-asc">Price: low to high</option>
+                <option value="price-desc">Price: high to low</option>
+                <option value="quantity-asc">Quantity: low to high</option>
+                <option value="quantity-desc">Quantity: high to low</option>
+                <option value="updated-desc">Recently updated</option>
+              </select>
+            </div>
+            {(search || category !== 'all' || status !== 'all') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch('')
+                  setCategory('all')
+                  setStatus('all')
+                }}
+                className="mt-3 min-h-11 text-sm font-semibold text-blue"
+              >
+                Clear filters
+              </button>
+            )}
+          </div>
+
+          {pagedInventory.length ? (
+            <>
+              <div className="hidden max-w-full overflow-x-auto lg:block">
+                <table className="dashboard-table w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-border bg-bg/70 text-left text-xs uppercase tracking-[0.08em] text-text-muted">
+                      <th className="px-5 py-3 font-semibold">Product</th>
+                      <th className="px-4 py-3 font-semibold">Category</th>
+                      <th className="px-4 py-3 font-semibold">Price</th>
+                      <th className="px-4 py-3 font-semibold">Stock</th>
+                      <th className="px-4 py-3 font-semibold">Status</th>
+                      <th className="w-14 px-3 py-3"><span className="sr-only">Actions</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pagedInventory.map((item) => (
+                      <tr key={item.id}>
+                        <td className="px-5 py-3">
+                          <button type="button" onClick={() => openDetail(item)} className="flex min-w-0 items-center gap-3 text-left">
+                            <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-bg">
+                              {item.image ? (
+                                <img src={item.image} alt="" className="h-full w-full object-cover" />
+                              ) : (
+                                <Package className="h-5 w-5 text-text-muted" />
+                              )}
+                            </div>
+                            <span className="min-w-0">
+                              <span className="block max-w-56 truncate font-semibold text-ink">{item.product_name}</span>
+                              <span className="block text-xs text-text-muted">{item.product_code || item.code || 'No SKU'}</span>
+                            </span>
+                          </button>
+                        </td>
+                        <td className="px-4 py-3 text-text-secondary">{item.category || 'Uncategorised'}</td>
+                        <td className="px-4 py-3 font-mono text-ink">{formatMoney(Number(item.selling_price || 0))}</td>
+                        <td className="px-4 py-3">
+                          <span className="font-mono font-semibold text-ink">{item.quantity_in_stock}</span>
+                          <span className="ml-1 text-xs text-text-muted">units</span>
+                        </td>
+                        <td className="px-4 py-3"><StatusBadge status={stockStatus(item)} /></td>
+                        <td className="px-3 py-3">
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant="ghost" size="icon" className="h-11 w-11" aria-label={`Actions for ${item.product_name}`}>
+                                <MoreHorizontal className="h-5 w-5" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem onSelect={() => openDetail(item)}>View details</DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => openEdit(item)}>Edit product</DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => openStock(item)}>Adjust stock</DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem className="text-negative" onSelect={() => setDeleteItem(item)}>Delete</DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="grid gap-3 p-3 lg:hidden">
+                {pagedInventory.map((item) => (
+                  <article key={item.id} className="rounded-xl border border-border bg-surface p-3">
+                    <div className="flex gap-3">
+                      <button type="button" onClick={() => openDetail(item)} className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-bg">
+                        {item.image ? (
+                          <img src={item.image} alt="" className="h-full w-full object-cover" />
+                        ) : (
+                          <Package className="h-7 w-7 text-text-muted" />
+                        )}
+                      </button>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <button type="button" onClick={() => openDetail(item)} className="min-w-0 text-left">
+                            <p className="truncate font-semibold text-ink">{item.product_name}</p>
+                            <p className="mt-0.5 text-xs text-text-muted">{item.product_code || item.code || 'No SKU'}</p>
+                          </button>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant="ghost" size="icon" className="h-11 w-11 shrink-0" aria-label={`Actions for ${item.product_name}`}>
+                                <MoreHorizontal className="h-5 w-5" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem onSelect={() => openDetail(item)}>View details</DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => openEdit(item)}>Edit product</DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => openStock(item)}>Adjust stock</DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem className="text-negative" onSelect={() => setDeleteItem(item)}>Delete</DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </div>
+                        <p className="mt-2 font-mono text-sm font-semibold text-ink">{formatMoney(Number(item.selling_price || 0))}</p>
+                      </div>
+                    </div>
+                    <div className="mt-3 flex items-center justify-between border-t border-border pt-3">
+                      <div>
+                        <p className="text-xs text-text-muted">Available</p>
+                        <p className="mt-0.5 font-mono text-sm font-semibold text-ink">{item.quantity_in_stock} units</p>
+                      </div>
+                      <StatusBadge status={stockStatus(item)} />
+                    </div>
+                  </article>
+                ))}
+              </div>
+
+              <div className="flex items-center justify-between border-t border-border px-4 py-3">
+                <p className="text-xs text-text-muted">
+                  Page {page} of {totalPages}
+                </p>
+                <div className="flex gap-2">
+                  <Button variant="outline" size="icon" className="h-11 w-11" disabled={page <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))} aria-label="Previous page">
+                    <ChevronLeft className="h-4 w-4" />
+                  </Button>
+                  <Button variant="outline" size="icon" className="h-11 w-11" disabled={page >= totalPages} onClick={() => setPage((current) => Math.min(totalPages, current + 1))} aria-label="Next page">
+                    <ChevronRight className="h-4 w-4" />
                   </Button>
                 </div>
               </div>
+            </>
+          ) : (
+            <div className="dashboard-empty px-4 py-12">
+              {inventory.length === 0 ? (
+                <>
+                  <PackageOpen className="h-10 w-10 text-blue" />
+                  <h3 className="font-display text-lg font-semibold text-ink">Your catalogue is ready</h3>
+                  <p className="max-w-sm text-sm">Add your first product to start tracking stock, prices, and low-stock alerts.</p>
+                  <Button onClick={openCreate} className="dashboard-primary min-h-11">
+                    <Plus className="mr-2 h-4 w-4" />
+                    Add first product
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Search className="h-9 w-9 text-text-muted" />
+                  <h3 className="font-display text-lg font-semibold text-ink">No products match</h3>
+                  <p className="text-sm">Try another name, SKU, category, or stock state.</p>
+                  <Button variant="outline" onClick={() => { setSearch(''); setCategory('all'); setStatus('all') }}>Clear filters</Button>
+                </>
+              )}
+            </div>
+          )}
+        </section>
+      </main>
 
-              <div className="rounded-2xl border border-blue/20 bg-blue/5 p-4"><p className="text-sm font-semibold text-ink">You stay in control</p><div className="mt-3 space-y-2 text-sm leading-6 text-text-secondary"><p className="flex gap-2"><CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-blue" />Check the list before adding it.</p><p className="flex gap-2"><CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-blue" />Nothing replaces your current products.</p><p className="flex gap-2"><CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-blue" />Pictures can be added later where needed.</p></div><div className="mt-5 rounded-xl border border-border bg-surface p-3"><p className="text-xs text-text-muted">Products ready to add</p><p className="mt-1 text-2xl font-semibold text-ink">{catalogPreview.length}</p></div></div>
-            </div>}
+      <Dialog open={productOpen} onOpenChange={setProductOpen}>
+        <DialogContent className="max-h-[calc(100dvh-1.5rem)] max-w-2xl overflow-hidden p-0 sm:max-h-[90vh]">
+          <form onSubmit={handleSaveProduct} className="flex max-h-[calc(100dvh-1.5rem)] flex-col sm:max-h-[90vh]">
+            <DialogHeader className="border-b border-border px-5 py-4 text-left">
+              <DialogTitle className="font-display text-xl text-ink">
+                {editingId ? 'Edit product' : 'Add product'}
+              </DialogTitle>
+              <DialogDescription>
+                {editingId ? 'Update the details stored for this product.' : 'Create a product and set its current stock.'}
+              </DialogDescription>
+            </DialogHeader>
 
-            {catalogPreview.length > 0 && (
-              <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {catalogPreview.slice(0, 6).map((item, index) => (
-                  <div key={`${item.product_name}-${index}`} className="rounded-xl border border-border bg-surface p-3">
-                    <p className="font-semibold text-ink">{item.product_name}</p>
-                    <p className="mt-1 text-xs text-text-secondary">{item.category || 'General'}</p>
-                    <div className="mt-3 flex items-center justify-between text-xs text-text-secondary">
-                      <span>{item.qty_in_stock} in stock</span>
-                      <span>₦{Number(item.selling_price || 0).toLocaleString()}</span>
+            <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5">
+              <div className="flex items-center justify-between">
+                <h3 className="font-display text-sm font-semibold text-ink">Product information</h3>
+                {!editingId && (
+                  <VoiceInputButton
+                    context="inventory"
+                    businessId={business.id}
+                    onExtracted={handleVoiceExtracted}
+                    className="text-xs"
+                  />
+                )}
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <Label htmlFor="product-name">Product name *</Label>
+                  <Input
+                    id="product-name"
+                    value={form.product_name}
+                    onChange={(event) => setForm((current) => ({ ...current, product_name: event.target.value }))}
+                    className="mt-1.5 h-11"
+                    placeholder="e.g. Premium Ankara"
+                    required
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="product-sku">SKU or product code</Label>
+                  <Input
+                    id="product-sku"
+                    value={form.product_code}
+                    onChange={(event) => setForm((current) => ({ ...current, product_code: event.target.value }))}
+                    className="mt-1.5 h-11"
+                    placeholder="SKU-001"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="product-category">Category</Label>
+                  <Input
+                    id="product-category"
+                    value={form.category}
+                    onChange={(event) => setForm((current) => ({ ...current, category: event.target.value }))}
+                    className="mt-1.5 h-11"
+                    placeholder="e.g. Textiles"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <Label htmlFor="product-description">Description</Label>
+                  <textarea
+                    id="product-description"
+                    value={form.description}
+                    onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))}
+                    className="dashboard-input mt-1.5 min-h-24 w-full resize-y px-3 py-2.5 text-sm"
+                    placeholder="Add the details customers or staff should know"
+                  />
+                </div>
+              </div>
+
+              <div className="border-t border-border pt-5">
+                <h3 className="font-display text-sm font-semibold text-ink">Product image</h3>
+                <div className="mt-3 grid gap-3 sm:grid-cols-[120px_1fr]">
+                  <div className="flex h-32 items-center justify-center overflow-hidden rounded-xl border border-border bg-bg sm:h-28">
+                    {imagePreviews[0] ? (
+                      <img src={imagePreviews[0]} alt="Product preview" className="h-full w-full object-cover" />
+                    ) : (
+                      <ImagePlus className="h-7 w-7 text-text-muted" />
+                    )}
+                  </div>
+                  <div>
+                    <Input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      onChange={(event) => handleImageChange(event.target.files)}
+                      className="h-11"
+                    />
+                    <p className="mt-2 text-xs leading-5 text-text-muted">
+                      Choose up to 6 images. The first image is the product cover. Existing images stay unchanged when no new files are selected while editing.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="border-t border-border pt-5">
+                <h3 className="font-display text-sm font-semibold text-ink">Pricing</h3>
+                <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <Label htmlFor="cost-price">Purchase cost (₦)</Label>
+                    <Input
+                      id="cost-price"
+                      type="number"
+                      inputMode="decimal"
+                      min="0"
+                      step="0.01"
+                      value={form.unit_cost}
+                      onChange={(event) => setForm((current) => ({ ...current, unit_cost: Math.max(0, Number(event.target.value) || 0) }))}
+                      className="mt-1.5 h-11"
+                    />
+                    <p className="mt-1.5 text-xs text-text-muted">Used for inventory cost value.</p>
+                  </div>
+                  <div>
+                    <Label htmlFor="selling-price">Selling price (₦)</Label>
+                    <Input
+                      id="selling-price"
+                      type="number"
+                      inputMode="decimal"
+                      min="0"
+                      step="0.01"
+                      value={form.selling_price}
+                      onChange={(event) => setForm((current) => ({ ...current, selling_price: Math.max(0, Number(event.target.value) || 0) }))}
+                      className="mt-1.5 h-11"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="border-t border-border pt-5">
+                <h3 className="font-display text-sm font-semibold text-ink">Inventory</h3>
+                <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <Label htmlFor="stock-quantity">{editingId ? 'Current stock' : 'Initial stock'}</Label>
+                    <Input
+                      id="stock-quantity"
+                      type="number"
+                      inputMode="numeric"
+                      min="0"
+                      step="1"
+                      value={form.quantity_in_stock}
+                      onChange={(event) => setForm((current) => ({ ...current, quantity_in_stock: Math.max(0, Number.parseInt(event.target.value || '0', 10)) }))}
+                      className="mt-1.5 h-11"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="reorder-level">Reorder level</Label>
+                    <Input
+                      id="reorder-level"
+                      type="number"
+                      inputMode="numeric"
+                      min="0"
+                      step="1"
+                      value={form.reorder_level}
+                      onChange={(event) => setForm((current) => ({ ...current, reorder_level: Math.max(0, Number.parseInt(event.target.value || '0', 10)) }))}
+                      className="mt-1.5 h-11"
+                    />
+                    <p className="mt-1.5 text-xs text-text-muted">Alert when stock reaches this level.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <DialogFooter className="sticky bottom-0 border-t border-border bg-surface px-5 py-3 sm:justify-end">
+              <Button type="button" variant="outline" className="min-h-11 flex-1 sm:flex-none" onClick={() => setProductOpen(false)}>
+                Cancel
+              </Button>
+              <LoadingButton type="submit" loading={saving} className="dashboard-primary min-h-11 flex-1 sm:flex-none">
+                {editingId ? 'Save changes' : 'Add product'}
+              </LoadingButton>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(detailItem)} onOpenChange={(open) => !open && setDetailItem(null)}>
+        <DialogContent className="max-h-[calc(100dvh-1.5rem)] max-w-3xl overflow-y-auto p-0 sm:max-h-[90vh]">
+          {detailItem && (
+            <>
+              <DialogHeader className="border-b border-border px-5 py-4 text-left">
+                <DialogTitle className="font-display text-xl text-ink">Product details</DialogTitle>
+              </DialogHeader>
+              <div className="grid gap-5 p-5 md:grid-cols-[220px_1fr]">
+                <div className="flex aspect-square items-center justify-center overflow-hidden rounded-xl bg-bg">
+                  {detailItem.image ? (
+                    <img src={detailItem.image} alt={detailItem.product_name} className="h-full w-full object-cover" />
+                  ) : (
+                    <Package className="h-12 w-12 text-text-muted" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h2 className="font-display text-2xl font-semibold text-ink">{detailItem.product_name}</h2>
+                      <p className="mt-1 text-sm text-text-muted">{detailItem.product_code || detailItem.code || 'No SKU'}</p>
                     </div>
+                    <StatusBadge status={stockStatus(detailItem)} />
+                  </div>
+                  <p className="mt-4 text-sm leading-6 text-text-secondary">
+                    {detailItem.description || 'No product description has been added.'}
+                  </p>
+                  <div className="mt-5 grid grid-cols-2 gap-3">
+                    <div className="rounded-lg bg-bg p-3">
+                      <p className="text-xs text-text-muted">Selling price</p>
+                      <p className="mt-1 font-mono text-sm font-semibold text-ink">{formatMoney(Number(detailItem.selling_price || 0))}</p>
+                    </div>
+                    <div className="rounded-lg bg-bg p-3">
+                      <p className="text-xs text-text-muted">Purchase cost</p>
+                      <p className="mt-1 font-mono text-sm font-semibold text-ink">{formatMoney(Number(detailItem.unit_cost ?? detailItem.cost_price ?? 0))}</p>
+                    </div>
+                    <div className="rounded-lg bg-bg p-3">
+                      <p className="text-xs text-text-muted">Available</p>
+                      <p className="mt-1 font-mono text-sm font-semibold text-ink">{detailItem.quantity_in_stock} units</p>
+                    </div>
+                    <div className="rounded-lg bg-bg p-3">
+                      <p className="text-xs text-text-muted">Reorder level</p>
+                      <p className="mt-1 font-mono text-sm font-semibold text-ink">{detailItem.reorder_level}</p>
+                    </div>
+                  </div>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <Button variant="outline" className="min-h-11" onClick={() => openEdit(detailItem)}>
+                      <Edit2 className="mr-2 h-4 w-4" />
+                      Edit
+                    </Button>
+                    <Button className="dashboard-primary min-h-11" onClick={() => { setDetailItem(null); openStock(detailItem) }}>
+                      <Plus className="mr-2 h-4 w-4" />
+                      Adjust stock
+                    </Button>
+                  </div>
+                </div>
+              </div>
+              <div className="border-t border-border px-5 py-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-display text-sm font-semibold text-ink">Recent sales</h3>
+                  <span className="text-xs text-text-muted">Stock deducted after sale</span>
+                </div>
+                {sales.filter((sale) => sale.item === detailItem.id || sale.product_name === detailItem.product_name).slice(0, 5).length ? (
+                  <div className="mt-3 divide-y divide-border">
+                    {sales.filter((sale) => sale.item === detailItem.id || sale.product_name === detailItem.product_name).slice(0, 5).map((sale) => (
+                      <div key={sale.id} className="flex items-center justify-between py-3 text-sm">
+                        <div>
+                          <p className="font-medium text-ink">{formatMoney(Number(sale.total || 0))}</p>
+                          <p className="text-xs text-text-muted">{formatDate(sale.sold_at)}</p>
+                        </div>
+                        <p className="font-mono text-negative">−{Number(sale.quantity || 0)}</p>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-3 rounded-lg bg-bg px-3 py-4 text-sm text-text-secondary">No recorded sales for this product.</p>
+                )}
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(stockItem)} onOpenChange={(open) => !open && setStockItem(null)}>
+        <DialogContent className="max-w-md">
+          {stockItem && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="font-display text-xl text-ink">Adjust stock</DialogTitle>
+                <DialogDescription>{stockItem.product_name} · {stockItem.quantity_in_stock} currently available</DialogDescription>
+              </DialogHeader>
+              <div className="grid grid-cols-3 gap-2">
+                {([
+                  ['add', 'Add', Plus],
+                  ['reduce', 'Reduce', Minus],
+                  ['correct', 'Correct', ArrowDownUp],
+                ] as const).map(([value, label, Icon]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => { setStockMode(value); setStockAmount('') }}
+                    className={`min-h-12 rounded-lg border px-2 text-sm font-semibold transition ${stockMode === value ? 'border-blue bg-blue/10 text-blue' : 'border-border bg-surface text-text-secondary'}`}
+                  >
+                    <Icon className="mx-auto mb-1 h-4 w-4" />
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="mt-4">
+                <Label htmlFor="stock-adjustment">
+                  {stockMode === 'correct' ? 'Correct quantity' : 'Quantity'}
+                </Label>
+                <Input
+                  id="stock-adjustment"
+                  type="number"
+                  inputMode="numeric"
+                  min="0"
+                  step="1"
+                  value={stockAmount}
+                  onChange={(event) => setStockAmount(event.target.value)}
+                  className="mt-1.5 h-12"
+                  placeholder="0"
+                />
+              </div>
+              <div className={`mt-4 rounded-lg border px-4 py-3 ${stockResult < 0 ? 'border-negative/30 bg-negative/5' : 'border-border bg-bg'}`}>
+                <p className="text-xs text-text-muted">Resulting quantity</p>
+                <p className={`mt-1 font-mono text-xl font-semibold ${stockResult < 0 ? 'text-negative' : 'text-ink'}`}>
+                  {stockResult < 0 ? 'Invalid' : stockResult} units
+                </p>
+                {stockMode === 'reduce' && stockAmountNumber > Number(stockItem.quantity_in_stock || 0) && (
+                  <p className="mt-1 text-xs text-negative">Cannot reduce below zero.</p>
+                )}
+              </div>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setStockItem(null)} className="min-h-11 flex-1">
+                  Cancel
+                </Button>
+                <LoadingButton type="button" loading={stockSaving} onClick={handleStockAdjust} disabled={stockAmount === '' || stockResult < 0} className="dashboard-primary min-h-11 flex-1">
+                  Confirm adjustment
+                </LoadingButton>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={Boolean(deleteItem)} onOpenChange={(open) => !open && setDeleteItem(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete {deleteItem?.product_name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This removes the product and its stored inventory record. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={(event) => { event.preventDefault(); void handleDelete() }} disabled={deleteSaving} className="bg-negative text-white hover:bg-negative/90">
+              {deleteSaving ? 'Deleting...' : 'Delete product'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <Dialog open={importOpen} onOpenChange={setImportOpen}>
+        <DialogContent className="max-h-[calc(100dvh-1.5rem)] max-w-2xl overflow-y-auto sm:max-h-[90vh]">
+          <DialogHeader>
+            <DialogTitle className="font-display text-xl text-ink">Import products</DialogTitle>
+            <DialogDescription>Sync a Meta catalog or preview a CSV or JSON product list.</DialogDescription>
+          </DialogHeader>
+
+          {metaConfigured !== false && (
+            <div className="rounded-xl border border-border bg-bg p-4">
+              <div className="flex items-center gap-2">
+                <RefreshCw className="h-4 w-4 text-blue" />
+                <h3 className="text-sm font-semibold text-ink">WhatsApp Meta catalog</h3>
+              </div>
+              {metaDetail && <p className="mt-2 text-xs leading-5 text-text-secondary">{metaDetail}</p>}
+              {metaCatalogs.length > 0 && (
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                  <select
+                    value={metaCatalogId}
+                    onChange={(event) => setMetaCatalogId(event.target.value)}
+                    className="dashboard-input h-11 min-w-0 flex-1 px-3 text-sm"
+                  >
+                    <option value="">Choose a catalog</option>
+                    {metaCatalogs.map((catalog) => (
+                      <option key={catalog.id} value={catalog.id}>
+                        {catalog.name}{catalog.product_count ? ` (${catalog.product_count})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <Button type="button" onClick={handleMetaSync} disabled={!metaCatalogId || metaSyncing} className="dashboard-primary min-h-11">
+                    {metaSyncing ? 'Syncing...' : 'Sync catalog'}
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="mt-4 rounded-xl border border-border p-4">
+            <h3 className="text-sm font-semibold text-ink">From a file or pasted data</h3>
+            <div className="mt-3">
+              <Label htmlFor="catalog-file">CSV or JSON file</Label>
+              <Input
+                id="catalog-file"
+                type="file"
+                accept=".csv,.json,text/csv,application/json"
+                onChange={(event) => {
+                  const file = event.target.files?.[0]
+                  if (file) void handleCatalogFile(file)
+                }}
+                className="mt-1.5 h-11"
+              />
+            </div>
+            <Label htmlFor="catalog-data" className="mt-3 block">Or paste product data</Label>
+            <textarea
+              id="catalog-data"
+              value={catalogText}
+              onChange={(event) => setCatalogText(event.target.value)}
+              className="dashboard-input mt-1.5 min-h-36 w-full px-3 py-2.5 text-sm"
+              placeholder={'product_name,category,qty_in_stock,selling_price,unit_cost,description\nPremium Ankara,Textiles,18,18500,9500,Soft premium fabric'}
+            />
+            <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+              <Button type="button" variant="outline" onClick={handleCatalogPreview} className="min-h-11 flex-1">
+                Preview products
+              </Button>
+              <Button type="button" onClick={handleCatalogImport} disabled={!catalogPreview.length || catalogImporting} className="dashboard-primary min-h-11 flex-1">
+                {catalogImporting ? 'Importing...' : `Import ${catalogPreview.length} products`}
+              </Button>
+            </div>
+            {catalogPreview.length > 0 && (
+              <div className="mt-4 grid max-h-56 gap-2 overflow-y-auto sm:grid-cols-2">
+                {catalogPreview.map((item, index) => (
+                  <div key={`${item.product_name}-${index}`} className="rounded-lg border border-border bg-bg p-3">
+                    <p className="truncate text-sm font-semibold text-ink">{item.product_name}</p>
+                    <p className="mt-1 text-xs text-text-muted">{item.qty_in_stock} units · {formatMoney(item.selling_price)}</p>
                   </div>
                 ))}
               </div>
             )}
-          </CardContent>
-        </Card>
-
-        {/* Inventory Table */}
-        <Card className="dashboard-panel">
-          <CardHeader>
-            <CardTitle className="font-display text-ink">Product inventory</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {inventory.length > 0 ? (
-              <div className="overflow-x-auto">
-                <table className="dashboard-table w-full text-sm text-text-secondary">
-                  <thead>
-                    <tr className="border-b border-slate-700">
-                      <th className="text-left py-3 px-4 font-semibold">Product</th>
-                      <th className="text-left py-3 px-4 font-semibold">Code</th>
-                      <th className="text-left py-3 px-4 font-semibold">Category</th>
-                      <th className="text-left py-3 px-4 font-semibold">In Stock</th>
-                      <th className="text-left py-3 px-4 font-semibold">Unit Cost</th>
-                      <th className="text-left py-3 px-4 font-semibold">Selling Price</th>
-                      <th className="text-left py-3 px-4 font-semibold">Supplier</th>
-                      <th className="text-left py-3 px-4 font-semibold">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {inventory.map((item) => {
-                      const isLowStock = item.quantity_in_stock <= (item.reorder_level || 10)
-                      return (
-                        <tr
-                          key={item.id}
-                          className={`${
-                            isLowStock ? 'bg-red-500/5' : ''
-                          }`}
-                        >
-                          <td className="py-3 px-4 font-medium text-ink">{item.product_name}</td>
-                          <td className="py-3 px-4">{item.product_code || '-'}</td>
-                          <td className="py-3 px-4">{item.category || '-'}</td>
-                          <td className="py-3 px-4">
-                            <span
-                              className={`px-2 py-1 rounded text-xs font-semibold ${
-                                isLowStock
-                                  ? 'bg-red-500/20 text-red-300'
-                                  : 'bg-green-500/20 text-green-300'
-                              }`}
-                            >
-                              {item.quantity_in_stock}
-                            </span>
-                          </td>
-                          <td className="py-3 px-4">₦{item.unit_cost?.toLocaleString()}</td>
-                          <td className="py-3 px-4">₦{item.selling_price?.toLocaleString()}</td>
-                          <td className="py-3 px-4 text-xs">{item.supplier_name || '-'}</td>
-                          <td className="py-3 px-4">
-                            <div className="flex gap-1">
-                              <Button
-                                onClick={() => handleOpenDialog(item)}
-                                size="sm"
-                                variant="ghost"
-                                className="text-blue-400 hover:bg-blue-500/10"
-                              >
-                                <Edit2 className="w-4 h-4" />
-                              </Button>
-                              <Button
-                                onClick={async () => {
-                                  if (!window.confirm(`Delete ${item.product_name}? This cannot be undone.`)) return
-                                  const result = await deleteInventoryItem(business.id, item.id)
-                                  if (result.success) {
-                                    toast.success('Item deleted successfully!')
-                                    loadData()
-                                  } else {
-                                    toast.error(result.error)
-                                  }
-                                }}
-                                size="sm"
-                                variant="ghost"
-                                className="text-negative hover:bg-negative/10"
-                              >
-                                ×
-                              </Button>
-                            </div>
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <div className="dashboard-empty"><Package className="h-8 w-8 text-blue" /><p>No products yet. Add your first item to start tracking stock.</p><Button onClick={() => handleOpenDialog()} className="dashboard-primary">Add your first item</Button></div>
-            )}
-          </CardContent>
-        </Card>
-      </main>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
