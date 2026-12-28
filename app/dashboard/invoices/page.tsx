@@ -7,6 +7,7 @@ import Link from 'next/link'
 import { getBusiness, getInvoices } from '@/app/actions/business'
 import { PageSkeleton } from '@/components/ui/skeleton'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { PageHeader } from '@/components/dashboard/PageHeader'
 
 interface Invoice {
   id: number
@@ -101,20 +102,12 @@ export default function InvoicesPage() {
   return (
     <main className="dashboard-page md:pl-8">
       <div className="mx-auto max-w-6xl">
-        {/* Header */}
-        <div className="mb-6 flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-text-primary">Invoices & Receipts</h1>
-            <p className="mt-1 text-sm text-text-secondary">Manage your invoices and receipts</p>
-          </div>
-          <Link
-            href="/dashboard/invoices/new"
-            className="inline-flex items-center gap-2 rounded-lg bg-brand-gradient px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
-          >
-            <Plus className="h-4 w-4" />
-            New Invoice
-          </Link>
-        </div>
+        <PageHeader
+          eyebrow="Documents"
+          title="Invoices & receipts"
+          description="Track what is paid, pending, or overdue."
+          action={{ label: 'New invoice', href: '/dashboard/invoices/new', icon: Plus }}
+        />
 
         {/* Filters */}
         <div className="dashboard-panel mb-6 flex flex-col gap-4 p-4 sm:flex-row">

@@ -48,14 +48,14 @@ export function QuantityStepper({
 	}
 
 	return (
-		<div className="flex items-center gap-3 bg-slate-700/50 p-4 rounded-lg border border-slate-600">
+		<div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-bg p-3 sm:flex-nowrap">
 			<Button
 				type="button"
 				onClick={handleDecrement}
 				disabled={quantity <= minQuantity || isLoading}
 				variant="ghost"
 				size="sm"
-				className="h-10 w-10 p-0 hover:bg-slate-600"
+				className="h-10 w-10 p-0 text-text-secondary hover:bg-surface"
 				title="Decrease quantity"
 			>
 				<Minus className="w-4 h-4" />
@@ -72,7 +72,7 @@ export function QuantityStepper({
 				disabled={quantity >= maxQuantity || isLoading}
 				variant="ghost"
 				size="sm"
-				className="h-10 w-10 p-0 hover:bg-slate-600"
+				className="h-10 w-10 p-0 text-text-secondary hover:bg-surface"
 				title="Increase quantity"
 			>
 				<Plus className="w-4 h-4" />
@@ -104,7 +104,7 @@ export function QuantityStepper({
 					disabled={isLoading}
 					variant="ghost"
 					size="sm"
-					className="text-text-secondary hover:bg-slate-600"
+					className="text-text-secondary hover:bg-surface"
 				>
 					<X className="w-4 h-4" />
 				</Button>

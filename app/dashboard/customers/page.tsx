@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { LoadingButton } from '@/components/ui/loading-button'
 import { PageSkeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { PageHeader } from '@/components/dashboard/PageHeader'
 
 const emptyForm = () => ({ name: '', phone: '', email: '', address: '', notes: '' })
 const segmentOrder = ['all', 'New', 'Repeat', 'At risk', 'Inactive', 'Top spender', 'owing'] as const
@@ -163,15 +164,13 @@ export default function CustomersPage() {
   return (
     <div className="dashboard-page md:pl-8">
       <main className="mx-auto max-w-7xl">
-        <div className="mb-8 flex items-center justify-between gap-4">
-          <div>
-            <h1 className="font-display text-3xl font-semibold text-ink">Customer CRM</h1>
-            <p className="mt-2 text-text-secondary">Track buying habits, unpaid balances, and who needs outreach next.</p>
-          </div>
-          <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-            <DialogTrigger asChild>
-              <Button onClick={() => openDialog()} className="dashboard-primary"><Plus className="mr-2 h-4 w-4" />Add Customer</Button>
-            </DialogTrigger>
+        <PageHeader
+          eyebrow="Relationships"
+          title="Customers"
+          description="Track buying habits, unpaid balances, and who needs outreach next."
+          action={{ label: 'Add customer', onClick: () => openDialog(), icon: Plus }}
+        />
+        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
             <DialogContent className="dashboard-panel">
               <DialogHeader>
                 <DialogTitle className="font-display text-ink">{editingId ? 'Edit customer' : 'Add a customer'}</DialogTitle>
@@ -186,7 +185,6 @@ export default function CustomersPage() {
               </form>
             </DialogContent>
           </Dialog>
-        </div>
 
         <div className="mb-6 grid gap-4 md:grid-cols-3">
           <Card className="dashboard-panel">

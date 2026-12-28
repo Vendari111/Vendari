@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { LoadingButton } from '@/components/ui/loading-button'
 import { PageSkeleton } from '@/components/ui/skeleton'
 import { normalizeAmountInput } from '@/lib/utils'
+import { PageHeader } from '@/components/dashboard/PageHeader'
 
 const emptyForm = () => ({
   expense_date: new Date().toISOString().split('T')[0],
@@ -117,13 +118,13 @@ export default function ExpensesPage() {
   return (
     <div className="dashboard-page md:pl-8">
       <main className="mx-auto max-w-7xl">
-        <div className="mb-8 flex items-center justify-between gap-4">
-          <div>
-            <h1 className="font-display text-3xl font-semibold text-ink">Expenses</h1>
-            <p className="mt-2 text-text-secondary">Keep every business cost visible so your profit stays honest.</p>
-          </div>
-          <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-            <DialogTrigger asChild><Button onClick={() => openDialog()} className="dashboard-primary"><Plus className="mr-2 h-4 w-4" />Add Expense</Button></DialogTrigger>
+        <PageHeader
+          eyebrow="Money out"
+          title="Expenses"
+          description="Keep every business cost visible so profit stays honest."
+          action={{ label: 'Add expense', onClick: () => openDialog(), icon: Plus }}
+        />
+        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
             <DialogContent className="dashboard-panel">
               <DialogHeader><DialogTitle className="font-display text-ink">{editingId ? 'Edit expense' : 'Record an expense'}</DialogTitle></DialogHeader>
               <form onSubmit={handleSave} className="space-y-4">
@@ -136,7 +137,6 @@ export default function ExpensesPage() {
               </form>
             </DialogContent>
           </Dialog>
-        </div>
 
         <div className="mb-8 grid gap-6 md:grid-cols-2">
           <Card className="dashboard-panel"><CardContent className="p-6"><p className="mb-2 text-sm text-text-secondary">Total expenses</p><p className="dashboard-number text-2xl font-medium text-ink">₦{totalExpenses.toLocaleString()}</p><p className="mt-2 text-xs text-text-muted">{expenses.length} entries recorded</p></CardContent></Card>
