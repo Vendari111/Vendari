@@ -6,9 +6,11 @@ const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 const compat = new FlatCompat({ baseDirectory: __dirname })
 
-export default [
+const eslintConfig = [
   {
     ignores: ['.next/**', 'node_modules/**', 'backend/**'],
   },
   ...compat.extends('next/core-web-vitals'),
 ]
+
+export default eslintConfig
