@@ -11,7 +11,7 @@ from rest_framework.test import APITestCase
 
 from businesses.models import Business, InviteCode
 from vendari_api.resend_backend import ResendBackend
-from .models import GoogleLoginCode, PasswordResetCode, User
+from .models import PasswordResetCode, User
 from .email_service import send_auth_event_email
 from .views import send_welcome_email
 
@@ -39,21 +39,10 @@ class AuthEventNotificationTests(APITestCase):
 		self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 		notify.assert_not_called()
 
-	@patch('accounts.views.send_auth_event_email')
-	def test_google_login_exchange_sends_login_notice(self, notify):
-		user = User.objects.create_user('google-alert@example.com', 'StrongPassword123!', is_verified=True)
-		GoogleLoginCode.objects.create(
-			user=user,
-			code='valid-google-login-code',
-			expires_at=timezone.now() + timedelta(minutes=2),
-		)
-
-		response = self.client.post('/api/auth/google/exchange/', {
-			'code': 'valid-google-login-code',
-		}, format='json')
-
-		self.assertEqual(response.status_code, status.HTTP_200_OK)
-		notify.assert_called_once_with(user, 'login')
+	def test_google_auth_routes_are_removed(self):
+		for route in ('/api/auth/google/start/', '/api/auth/google/callback/', '/api/auth/google/exchange/'):
+			with self.subTest(route=route):
+				self.assertEqual(self.client.get(route).status_code, status.HTTP_404_NOT_FOUND)
 
 	@patch('accounts.views.send_auth_event_email')
 	def test_accepting_invite_sends_login_notice(self, notify):
@@ -184,7 +173,7 @@ class WelcomeStateTests(APITestCase):
 		self.assertEqual(self.client.post('/api/auth/mark-welcome-seen/').status_code, status.HTTP_200_OK)
 
 	@patch('accounts.views.send_welcome_email')
-	def test_registration_attempts_welcome_email_immediately(self, mock_send_welcome_email):
+	def test_registration_defers_welcome_email_until_verification(self, mock_send_welcome_email):
 		response = self.client.post('/api/auth/register/', {
 			'email': 'new-owner@example.com',
 			'password': 'StrongPass123!',
@@ -192,7 +181,7 @@ class WelcomeStateTests(APITestCase):
 		}, format='json')
 
 		self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-		mock_send_welcome_email.assert_called_once_with('new-owner@example.com', 'Bluebird Market')
+		mock_send_welcome_email.assert_not_called()
 
 	@patch('django.core.mail.EmailMultiAlternatives.send', return_value=1)
 	def test_welcome_email_uses_html_alternative_and_sends(self, mock_send):
@@ -220,6 +209,7 @@ class WelcomeStateTests(APITestCase):
 	@patch('accounts.views.send_verification_email')
 	def test_verifying_code_marks_user_verified_and_sends_welcome_email(self, mock_verification_email, mock_welcome_email):
 		user = User.objects.create_user('code-owner@example.com', 'StrongPass123!')
+		Business.objects.create(owner=user, name='Code Owner Business')
 		code = '123456'
 		from accounts.models import EmailVerificationToken
 		EmailVerificationToken.objects.create(user=user, token=code)
