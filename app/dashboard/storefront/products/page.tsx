@@ -1,18 +1,21 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { AlertCircle, ImageOff, Package, Store } from 'lucide-react'
+import { AlertCircle, ImageOff, Package, Search, Store } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { getBusiness, getInventory, setAllInventoryStorefrontVisibility, setInventoryItemStorefrontVisibility } from '@/app/actions/business'
 import { toast } from 'sonner'
 import { PageSkeleton } from '@/components/ui/skeleton'
+import { Input } from '@/components/ui/input'
+import { PageHeader } from '@/components/dashboard/PageHeader'
 
 export default function StorefrontProductsPage() {
   const [business, setBusiness] = useState<any>(null)
   const [items, setItems] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [query, setQuery] = useState('')
 
   useEffect(() => {
     async function load() {
@@ -35,6 +38,10 @@ export default function StorefrontProductsPage() {
   const visibleCount = items.filter((item) => item.is_visible_on_storefront).length
   const missingPhotoCount = items.filter((item) => !item.image).length
   const allVisible = items.length > 0 && visibleCount === items.length
+  const filteredItems = useMemo(() => {
+    const normalized = query.trim().toLowerCase()
+    return items.filter((item) => !normalized || item.product_name.toLowerCase().includes(normalized) || (item.category || '').toLowerCase().includes(normalized))
+  }, [items, query])
 
   const setAllVisible = async (visible: boolean) => {
     if (!business) return
@@ -66,41 +73,37 @@ export default function StorefrontProductsPage() {
   return (
     <div className="dashboard-page">
       <main className="mx-auto max-w-6xl space-y-6">
-        <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-blue">Storefront</p>
-            <h1 className="mt-2 font-display text-3xl font-semibold text-ink">Products</h1>
-            <p className="mt-2 text-sm text-text-secondary">Your inventory is your catalog. Price an item and turn it on to show it in your shop.</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => setAllVisible(true)} disabled={saving || allVisible}>Show all</Button>
-            <Button variant="outline" onClick={() => setAllVisible(false)} disabled={saving || visibleCount === 0}>Hide all</Button>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+          <PageHeader eyebrow="Storefront · catalog" title="Products" description="Choose which inventory items customers can browse in your shop." />
+          <div className="mb-6 flex shrink-0 gap-2">
+            <Button variant="outline" className="min-h-11" onClick={() => setAllVisible(true)} disabled={saving || allVisible}>Show all</Button>
+            <Button variant="outline" className="min-h-11" onClick={() => setAllVisible(false)} disabled={saving || visibleCount === 0}>Hide all</Button>
           </div>
         </div>
 
         {missingPhotoCount > 0 && (
           <div className="flex items-start gap-3 rounded-xl border border-blue/20 bg-blue/5 p-4 text-sm text-text-secondary">
             <ImageOff className="mt-0.5 h-4 w-4 shrink-0 text-blue" />
-            <span>{missingPhotoCount} of your products have no photo - products with photos sell better.</span>
+            <span>{missingPhotoCount} {missingPhotoCount === 1 ? 'product has' : 'products have'} no photo. Add clear product imagery from Inventory to improve the storefront catalog.</span>
           </div>
         )}
 
         <div className="grid gap-4 sm:grid-cols-3">
-          <Card><CardContent className="flex items-center gap-3 p-4"><Package className="h-5 w-5 text-blue" /><div><p className="text-2xl font-semibold text-ink">{items.length}</p><p className="text-xs text-text-muted">Inventory items</p></div></CardContent></Card>
-          <Card><CardContent className="flex items-center gap-3 p-4"><Store className="h-5 w-5 text-emerald-600" /><div><p className="text-2xl font-semibold text-ink">{visibleCount}</p><p className="text-xs text-text-muted">Visible on storefront</p></div></CardContent></Card>
-          <Card><CardContent className="flex items-center gap-3 p-4"><AlertCircle className="h-5 w-5 text-amber-600" /><div><p className="text-2xl font-semibold text-ink">{items.length - pricedItems.length}</p><p className="text-xs text-text-muted">Missing a price</p></div></CardContent></Card>
+          <Card className="dashboard-panel"><CardContent className="flex items-center gap-3 p-4"><Package className="h-5 w-5 text-blue" /><div><p className="font-mono text-2xl font-semibold text-ink tabular-nums">{items.length}</p><p className="text-xs text-text-muted">Inventory items</p></div></CardContent></Card>
+          <Card className="dashboard-panel"><CardContent className="flex items-center gap-3 p-4"><Store className="h-5 w-5 text-positive" /><div><p className="font-mono text-2xl font-semibold text-ink tabular-nums">{visibleCount}</p><p className="text-xs text-text-muted">Visible on storefront</p></div></CardContent></Card>
+          <Card className="dashboard-panel"><CardContent className="flex items-center gap-3 p-4"><AlertCircle className="h-5 w-5 text-warning" /><div><p className="font-mono text-2xl font-semibold text-ink tabular-nums">{items.length - pricedItems.length}</p><p className="text-xs text-text-muted">Missing a selling price</p></div></CardContent></Card>
         </div>
 
         <Card>
-          <CardHeader><CardTitle className="text-ink">All products</CardTitle></CardHeader>
+          <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div><CardTitle className="text-ink">Your catalog</CardTitle><p className="mt-1 text-xs text-text-muted">{visibleCount} of {items.length} products visible to customers</p></div><label className="relative w-full sm:max-w-xs"><span className="sr-only">Search products</span><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" /><Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search products" className="dashboard-input pl-10" /></label></CardHeader>
           <CardContent className="space-y-3">
-            {items.length === 0 ? <p className="py-8 text-center text-sm text-text-secondary">Add products to inventory and they will appear here.</p> : items.map((item) => {
+            {items.length === 0 ? <div className="py-8 text-center"><p className="text-sm text-text-secondary">Add products in Inventory to build your storefront catalog.</p><a className="mt-3 inline-flex min-h-10 items-center text-sm font-semibold text-blue hover:underline" href="/dashboard/inventory">Open inventory</a></div> : filteredItems.length === 0 ? <p className="py-8 text-center text-sm text-text-secondary">No products match that search.</p> : filteredItems.map((item) => {
               const hasPrice = Number(item.selling_price || 0) > 0
               return (
-                <div key={item.id} className="flex flex-col gap-4 rounded-xl border border-border p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div key={item.id} className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-4 transition-colors hover:border-blue/25 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex min-w-0 items-center gap-3">
                     {item.image ? <img src={item.image} alt="" className="h-14 w-14 rounded-lg object-cover" /> : <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-bg text-text-muted"><ImageOff className="h-5 w-5" /></div>}
-                    <div className="min-w-0"><p className="truncate font-semibold text-ink">{item.product_name}</p><p className="text-sm text-text-secondary">{hasPrice ? `N${Number(item.selling_price).toLocaleString()}` : 'No price set'}</p>{!hasPrice && <p className="text-xs text-amber-700">Cannot appear until a selling price is set.</p>}</div>
+                    <div className="min-w-0"><p className="truncate font-semibold text-ink">{item.product_name}</p><p className="font-mono text-sm text-text-secondary tabular-nums">{hasPrice ? `₦${Number(item.selling_price).toLocaleString()}` : 'No price set'}</p>{!hasPrice && <p className="text-xs text-warning">Cannot appear until a selling price is set.</p>}</div>
                   </div>
                   <label className="flex shrink-0 items-center gap-3 text-sm text-text-secondary"><span>{item.is_visible_on_storefront ? 'Shown' : 'Hidden'}</span><input type="checkbox" checked={Boolean(item.is_visible_on_storefront)} onChange={() => toggleItem(item)} className="h-5 w-5 accent-blue" aria-label={`Show ${item.product_name} on storefront`} /></label>
                 </div>

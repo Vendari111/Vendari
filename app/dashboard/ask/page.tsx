@@ -63,16 +63,16 @@ export default function AskPage() {
   }
 
   const summaryCards = [
-    { label: 'Sales pulse', value: 'Live', icon: TrendingUp },
-    { label: 'Repeat buyers', value: 'Customer health', icon: Users },
-    { label: 'Inventory', value: 'Stock watch', icon: ShoppingBag },
+    { label: 'Sales', value: 'Performance over time', icon: TrendingUp },
+    { label: 'Customers', value: 'Repeat buyer patterns', icon: Users },
+    { label: 'Inventory', value: 'Stock health', icon: ShoppingBag },
   ]
 
   return (
     <div className="dashboard-page md:pl-8">
       <main className="mx-auto max-w-5xl">
         <div className="mb-8 flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 to-violet-500 shadow-lg shadow-blue-500/20">
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-ink shadow-sm">
             <Sparkles className="h-5 w-5 text-white" />
           </div>
           <div>
@@ -89,7 +89,7 @@ export default function AskPage() {
                   <p className="text-xs uppercase tracking-[0.18em] text-text-muted">{label}</p>
                   <p className="mt-3 text-lg font-semibold text-ink">{value}</p>
                 </div>
-                <div className="rounded-xl bg-blue-500/10 p-2.5 text-blue-500">
+                <div className="rounded-xl bg-blue/10 p-2.5 text-blue">
                   <Icon className="h-5 w-5" />
                 </div>
               </CardContent>
@@ -141,8 +141,8 @@ export default function AskPage() {
 
             {answer && (
               <div className="space-y-5 pt-2">
-                <div className="rounded-2xl border border-blue-100 bg-gradient-to-r from-blue-50 to-violet-50 p-5">
-                  <p className="text-xs uppercase tracking-[0.18em] text-blue-600">AI answer</p>
+                <div className="rounded-2xl border border-blue/20 bg-blue/5 p-5">
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue">AI answer</p>
                   <p className="mt-3 text-base leading-7 text-slate-800">{answer.text}</p>
                 </div>
 

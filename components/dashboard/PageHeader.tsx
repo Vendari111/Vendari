@@ -33,12 +33,12 @@ export function PageHeader({ eyebrow, title, description, backHref, backLabel = 
         {description && <p className="mt-2 max-w-2xl text-sm leading-6 text-text-secondary">{description}</p>}
       </div>
       {action && (action.href ? (
-        <Link href={action.href} className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-brand-gradient px-4 py-2.5 text-sm font-semibold text-white shadow-sm">
+        <Link href={action.href} className="dashboard-primary inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-white shadow-sm">
           {ActionIcon && <ActionIcon className="h-4 w-4" />}
           {action.label}
         </Link>
       ) : (
-        <button type="button" onClick={action.onClick} className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-brand-gradient px-4 py-2.5 text-sm font-semibold text-white shadow-sm">
+        <button type="button" onClick={action.onClick} className="dashboard-primary inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-white shadow-sm">
           {ActionIcon && <ActionIcon className="h-4 w-4" />}
           {action.label}
         </button>

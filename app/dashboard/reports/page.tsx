@@ -414,7 +414,7 @@ export default function ReportsPage() {
           </Button>
         </div>
 
-        <Card className="mb-8 border border-slate-200 bg-[#f8faf9] shadow-sm">
+        <Card className="dashboard-panel mb-8">
           <CardContent className="p-5 md:p-6">
             <div className="grid gap-4 md:grid-cols-2">
               <div>
@@ -423,7 +423,7 @@ export default function ReportsPage() {
                   type="date"
                   value={dateRange.start}
                   onChange={(e) => setDateRange({ ...dateRange, start: e.target.value })}
-                  className="mt-1 border-slate-200 bg-white text-slate-900 shadow-none"
+                  className="dashboard-input mt-1"
                 />
               </div>
               <div>
@@ -432,14 +432,14 @@ export default function ReportsPage() {
                   type="date"
                   value={dateRange.end}
                   onChange={(e) => setDateRange({ ...dateRange, end: e.target.value })}
-                  className="mt-1 border-slate-200 bg-white text-slate-900 shadow-none"
+                  className="dashboard-input mt-1"
                 />
               </div>
             </div>
           </CardContent>
         </Card>
 
-        <div className="mb-8 rounded-[28px] border border-slate-200 bg-[#f3f5f3] p-3 shadow-sm md:p-6">
+        <div className="dashboard-panel mb-8 p-3 md:p-6">
           <div className="mb-4 flex items-center justify-between md:mb-5">
             <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-[0.18em] text-slate-500">
               <span className="inline-block h-2 w-2 rounded-full bg-emerald-500" />

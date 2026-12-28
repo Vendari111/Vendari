@@ -557,7 +557,7 @@ export default function DashboardPage() {
           <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-blue/10 text-blue"><Boxes className="h-6 w-6" /></span>
           <h1 className="mt-4 font-display text-2xl font-semibold text-ink">{businessError ? 'Your workspace could not load' : 'Set up your business'}</h1>
           <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-text-secondary">{businessError || 'Add your business details to start bringing sales, stock, and customers into one view.'}</p>
-          <Link href="/dashboard/settings" className="mt-5 inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-brand-gradient px-4 py-2.5 text-sm font-semibold text-white">Open business settings<ArrowRight className="h-4 w-4" /></Link>
+          <Link href="/dashboard/settings" className="dashboard-primary mt-5 inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-white">Open business settings<ArrowRight className="h-4 w-4" /></Link>
         </Panel>
       </main>
     )
@@ -773,7 +773,7 @@ export default function DashboardPage() {
                       <p className="shrink-0 font-mono text-xs font-medium text-ink">{currency.format(product.revenue)}</p>
                     </div>
                     <div className="mt-2 flex items-center gap-2">
-                      <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-bg"><div className="h-full rounded-full bg-brand-gradient" style={{ width: `${maxProductRevenue > 0 ? (product.revenue / maxProductRevenue) * 100 : 0}%` }} /></div>
+                      <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-bg"><div className="h-full rounded-full bg-blue" style={{ width: `${maxProductRevenue > 0 ? (product.revenue / maxProductRevenue) * 100 : 0}%` }} /></div>
                       <span className="shrink-0 text-[10px] text-text-muted">{product.quantity} sold</span>
                     </div>
                   </div>

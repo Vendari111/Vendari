@@ -73,7 +73,7 @@ function VerifyEmailContent() {
           <Image src="/vendari-logo-png.png" alt="Vendari" width={180} height={180} className="h-14 w-auto object-contain" />
         </Link>
         <section className="relative overflow-hidden border-t border-border bg-surface">
-          <div className="absolute right-0 top-0 h-24 w-24 rounded-bl-full bg-violet/5" />
+          <div className="absolute right-0 top-0 h-24 w-24 rounded-bl-full bg-blue/5" />
           <div className="auth-inner">
             <div className="mb-6 flex h-11 w-11 items-center justify-center rounded-lg bg-blue/10 text-blue">
               <MailCheck className="h-5 w-5" />

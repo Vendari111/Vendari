@@ -358,7 +358,7 @@ export default function ReferralDashboardPage() {
   return (
     <main className="min-h-screen bg-bg px-4 pb-16 pt-20 sm:px-6 md:px-8">
       <div className="mx-auto max-w-6xl space-y-6">
-        <Card className="overflow-hidden border-blue/20 bg-gradient-to-br from-blue-50 via-surface to-brand/5">
+        <Card className="dashboard-panel overflow-hidden border-blue/20 bg-blue/5">
           <CardContent className="p-5 sm:p-6">
             <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
               <div className="space-y-3">
@@ -383,7 +383,7 @@ export default function ReferralDashboardPage() {
                   <button type="button" disabled={!shareLink} onClick={() => shareNetwork('whatsapp')} className="inline-flex items-center gap-2 rounded-lg border border-border bg-bg px-3 py-2 text-xs font-semibold text-ink disabled:opacity-50"><MessageCircle className="h-3.5 w-3.5" /> WhatsApp</button>
                   <button type="button" disabled={!shareLink} onClick={() => shareNetwork('facebook')} className="inline-flex items-center gap-2 rounded-lg border border-border bg-bg px-3 py-2 text-xs font-semibold text-ink disabled:opacity-50"><Facebook className="h-3.5 w-3.5" /> Facebook</button>
                   <button type="button" disabled={!shareLink} onClick={() => shareNetwork('x')} className="inline-flex items-center gap-2 rounded-lg border border-border bg-bg px-3 py-2 text-xs font-semibold text-ink disabled:opacity-50"><X className="h-3.5 w-3.5" /> X</button>
-                  <button type="button" disabled={!shareLink} onClick={copyShareText} className="inline-flex items-center gap-2 rounded-lg bg-brand-gradient px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"><Copy className="h-3.5 w-3.5" /> Copy text</button>
+                  <button type="button" disabled={!shareLink} onClick={copyShareText} className="dashboard-primary inline-flex min-h-10 items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"><Copy className="h-3.5 w-3.5" /> Copy text</button>
                 </div>
               </div>
             </div>

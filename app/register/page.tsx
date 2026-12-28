@@ -88,7 +88,7 @@ export default function RegisterPage() {
           <Image src="/vendari-logo-png.png" alt="Vendari" width={180} height={180} className="h-14 w-auto object-contain" />
         </Link>
         <section className="relative overflow-hidden border-t border-border bg-surface">
-          <div className="absolute right-0 top-0 h-24 w-24 rounded-bl-full bg-violet/5" />
+          <div className="absolute right-0 top-0 h-24 w-24 rounded-bl-full bg-blue/5" />
           <div className="auth-inner">
             {loading ? (
               <LoadingSpinner />

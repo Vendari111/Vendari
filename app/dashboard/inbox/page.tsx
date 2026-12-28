@@ -2,7 +2,7 @@ import { Bot, Facebook, Instagram, MessageCircle, PackageCheck, ShoppingBag } fr
 
 const channels = [
   { name: 'WhatsApp Business', detail: 'Customer chats and product questions', icon: MessageCircle, color: 'bg-[#25D366]/10 text-[#25D366]' },
-  { name: 'Instagram', detail: 'Messages from your Instagram business account', icon: Instagram, color: 'bg-fuchsia-500/10 text-fuchsia-600' },
+  { name: 'Instagram', detail: 'Messages from your Instagram business account', icon: Instagram, color: 'bg-blue/10 text-blue' },
   { name: 'Facebook Messenger', detail: 'Messages from your Facebook business page', icon: Facebook, color: 'bg-blue/10 text-blue' },
 ]
 
@@ -46,7 +46,7 @@ export default function UnifiedInboxPage() {
 
         <section className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
           <article className="rounded-2xl border border-border bg-surface p-6 shadow-sm sm:p-8">
-            <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-violet/10 text-violet">
+            <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-blue/10 text-blue">
               <Bot className="h-5 w-5" />
             </span>
             <p className="mt-5 text-xs font-semibold uppercase tracking-[0.16em] text-blue">Vendari AI assistant</p>

@@ -12,6 +12,7 @@ import { extractBrandColors } from '@/lib/brand-colors'
 import { logout } from '@/app/actions/auth'
 import { toast } from 'sonner'
 import { LoadingButton } from '@/components/ui/loading-button'
+import { PageHeader } from '@/components/dashboard/PageHeader'
 import { Skeleton } from '@/components/ui/skeleton'
 
 export default function SettingsPage() {
@@ -168,7 +169,7 @@ export default function SettingsPage() {
     <div className="dashboard-page md:pl-8">
       <div className="mx-auto max-w-4xl">
       <div className="grid grid-cols-1 gap-8">
-        <div><h1 className="font-display text-3xl font-semibold text-ink">Settings</h1><p className="mt-2 text-text-secondary">Keep your business details and account access up to date.</p></div>
+        <PageHeader eyebrow="Workspace · preferences" title="Settings" description="Keep your business details and account access up to date." />
         {/* Business Settings */}
         <Card className="dashboard-panel">
           <CardHeader>
