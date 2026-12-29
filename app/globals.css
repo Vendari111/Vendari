@@ -162,6 +162,18 @@ summary:focus {
     transition: transform 150ms ease-out, box-shadow 150ms ease-out;
   }
 
+  .landing-nav-surface {
+    background: rgb(255 255 255 / 98%);
+  }
+
+  @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+    .landing-nav-surface {
+      background: rgb(255 255 255 / 92%);
+      -webkit-backdrop-filter: blur(16px);
+      backdrop-filter: blur(16px);
+    }
+  }
+
   @media (hover: hover) and (pointer: fine) {
     .motion-hover:hover {
       transform: translateY(-2px);
@@ -200,7 +212,7 @@ summary:focus {
     left: 22%;
     width: 26rem;
     height: 26rem;
-    background: radial-gradient(circle, rgb(73 84 241 / 32%) 0%, rgb(73 84 241 / 0%) 70%);
+    background: radial-gradient(circle, rgb(70 131 236 / 28%) 0%, rgb(70 131 236 / 0%) 70%);
     animation-delay: -7s;
   }
 

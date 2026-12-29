@@ -568,7 +568,7 @@ export default async function Home() {
   return (
     <main className="min-h-screen overflow-hidden bg-bg text-text-primary">
       <nav
-        className="sticky top-0 z-40 border-b border-white/60 bg-surface/80 shadow-[0_8px_30px_rgb(6_18_43_/_4%)] backdrop-blur-xl"
+        className="landing-nav-surface sticky top-0 z-40 border-b border-white/60 shadow-[0_8px_30px_rgb(6_18_43_/_4%)]"
         aria-label="Main navigation"
       >
         <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 sm:px-8">
@@ -581,7 +581,7 @@ export default async function Home() {
               alt="Vendari"
               width={144}
               height={144}
-              className="h-10 w-auto object-contain"
+              className="h-12 w-24 object-cover object-[center_41%]"
             />
           </Link>
           <div className="hidden items-center gap-7 text-sm font-medium text-text-secondary md:flex">
@@ -640,64 +640,75 @@ export default async function Home() {
                 </nav>
                 <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3">
                   <Link href="/login" className="inline-flex min-h-11 items-center justify-center rounded-lg border border-border px-3 py-2 text-sm font-semibold text-ink transition hover:bg-bg">Sign in</Link>
-                  <Link href="/register" className="inline-flex min-h-11 items-center justify-center gap-1 rounded-lg bg-brand-gradient px-3 py-2 text-sm font-semibold text-white shadow-sm">Start now <ArrowRight className="h-3.5 w-3.5" /></Link>
+                  <Link href="/register" className="inline-flex min-h-11 items-center justify-center gap-1 rounded-lg bg-[#06122B] px-3 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#4683EC]">Start now <ArrowRight className="h-3.5 w-3.5" /></Link>
                 </div>
               </div>
             </details>
             <div className="hidden items-center gap-3 md:flex">
               <Link href="/login" className="inline-flex rounded-md px-3 py-2 text-sm font-semibold text-ink hover:bg-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue">Sign in</Link>
-              <Link href="/register" className="motion-hover inline-flex items-center gap-2 rounded-md bg-brand-gradient px-3.5 py-2 text-xs font-semibold text-white shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue focus-visible:ring-offset-2 sm:text-sm">Start now <ArrowRight className="h-3.5 w-3.5" /></Link>
+              <Link href="/register" className="motion-hover inline-flex items-center gap-2 rounded-lg bg-[#06122B] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#4683EC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue focus-visible:ring-offset-2">Start now <ArrowRight className="h-3.5 w-3.5" /></Link>
             </div>
           </div>
         </div>
       </nav>
 
-      <section className="relative bg-surface px-5 pb-16 pt-16 sm:px-8 sm:pb-24 sm:pt-24">
+      <section className="relative overflow-hidden bg-[#F7F9FC] px-5 pb-14 pt-12 sm:px-8 sm:pb-20 sm:pt-16 lg:pb-24 lg:pt-20">
         <div className="landing-mesh landing-mesh-one" aria-hidden="true" />
         <div className="landing-mesh landing-mesh-two" aria-hidden="true" />
-        <div className="relative mx-auto max-w-7xl">
-          <div className="max-w-3xl">
+        <div className="relative mx-auto grid max-w-7xl items-center gap-12 lg:grid-cols-[0.88fr_1.12fr] lg:gap-10">
+          <div className="mx-auto w-full max-w-2xl text-center lg:mx-0 lg:text-left">
             <HeroMotion>
-              <p className="mb-5 inline-flex items-center gap-2 rounded-full border border-blue/20 bg-white/70 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-blue shadow-sm">
-                <Sparkles className="h-3.5 w-3.5" /> Clarity for the work behind
-                the work
+              <p className="mb-5 inline-flex items-center gap-2 rounded-full border border-blue/20 bg-white px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.13em] text-ink shadow-sm sm:text-xs">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-blue/10 text-blue">
+                  <Sparkles className="h-3.5 w-3.5" />
+                </span>
+                A clearer way to run your business
               </p>
-              <h1 className="max-w-2xl font-display text-5xl font-bold leading-[0.98] tracking-tight text-ink sm:text-7xl">
-                Business operations.{" "}
-                <span className="bg-brand-gradient bg-clip-text text-transparent">
-                  Simplified.
+              <h1 className="font-display text-[2.65rem] font-bold leading-[1.03] tracking-[-0.045em] text-[#06122B] sm:text-6xl lg:text-[3.5rem]">
+                Run your business
+                <span className="block text-[#4683EC]">
+                  with more clarity.
                 </span>
               </h1>
             </HeroMotion>
             <HeroMotion delay={0.08}>
-              <p className="mt-6 max-w-2xl text-base leading-7 text-text-secondary sm:text-lg">
-                Vendari is the all-in-one platform that helps retailers and
-                service businesses run sales, inventory, reporting, and
-                day-to-day operations from a single, powerful interface — and
-                tells you what your own numbers mean, in plain language, every
-                day.
+              <p className="mx-auto mt-6 max-w-xl text-base leading-7 text-text-secondary sm:text-lg sm:leading-8 lg:mx-0">
+                Sales, stock, customers, and business performance—together in
+                one calm workspace, so the next decision feels a little easier.
               </p>
             </HeroMotion>
             <HeroMotion delay={0.16}>
-              <div className="mt-8 flex flex-wrap justify-center gap-3 sm:justify-start">
+              <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row lg:justify-start">
                 <Link
                   href="/register"
-                  className="motion-hover inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-brand-gradient px-4 py-3.5 text-center text-sm font-semibold text-white shadow-lg shadow-blue/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue focus-visible:ring-offset-2 sm:flex-none sm:px-5"
+                  className="motion-hover inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#06122B] px-6 py-3.5 text-center text-sm font-semibold text-white shadow-lg shadow-ink/15 transition-colors hover:bg-[#4683EC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue focus-visible:ring-offset-2"
                 >
-                  Start 5-day trial{" "}
-                  <ArrowRight className="h-4 w-4" />
+                  Start your 5-day trial <ArrowRight className="h-4 w-4" />
                 </Link>
                 <a
                   href="#how-it-works"
-                  className="motion-hover inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-ink px-4 py-3.5 text-center text-sm font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue focus-visible:ring-offset-2 sm:flex-none sm:px-5"
+                  className="motion-hover inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-[#D7DFEB] bg-white px-6 py-3.5 text-center text-sm font-semibold text-ink transition-colors hover:border-blue/40 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue focus-visible:ring-offset-2"
                 >
-                  See how it works <ChevronRight className="h-4 w-4" />
+                  See how Vendari works <ChevronRight className="h-4 w-4" />
                 </a>
               </div>
             </HeroMotion>
+            <HeroMotion delay={0.22}>
+              <p className="mt-5 text-xs font-medium text-text-muted">
+                5-day free membership trial · Monthly or yearly billing
+              </p>
+              <div className="mt-8 flex flex-wrap justify-center gap-x-5 gap-y-3 text-xs font-medium text-text-secondary sm:gap-x-6 lg:justify-start">
+                <span className="inline-flex items-center gap-2"><ShoppingCart className="h-4 w-4 text-blue" /> Sales &amp; POS</span>
+                <span className="inline-flex items-center gap-2"><Package className="h-4 w-4 text-blue" /> Live inventory</span>
+                <span className="inline-flex items-center gap-2"><BarChart3 className="h-4 w-4 text-blue" /> Clear reporting</span>
+              </div>
+            </HeroMotion>
           </div>
-          <HeroMotion delay={0.24} className="mt-14 sm:mt-20">
-            <ParallaxMockup><DashboardMockup /></ParallaxMockup>
+          <HeroMotion delay={0.2} className="relative mx-auto w-full max-w-3xl lg:mx-0">
+            <div className="absolute -inset-4 rounded-[2rem] bg-blue/5 sm:-inset-6" aria-hidden="true" />
+            <ParallaxMockup className="relative">
+              <DashboardMockup />
+            </ParallaxMockup>
           </HeroMotion>
         </div>
       </section>
