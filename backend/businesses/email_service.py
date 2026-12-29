@@ -1,88 +1,51 @@
 import logging
 
 from django.conf import settings
-from django.core.mail import EmailMultiAlternatives
 
 from notifications.models import Notification
+from vendari_api.email_templates import send_branded_email
+
 
 logger = logging.getLogger(__name__)
 
 
+def _dashboard_url(path):
+    return f'{getattr(settings, "DASHBOARD_URL", "").rstrip("/")}{path}'
+
+
 def send_storefront_published_email(user_email, business_name, storefront_url):
-    if not user_email:
-        return False
-    try:
-        from_email = getattr(settings, 'DEFAULT_FROM_EMAIL', '').strip() or 'onboarding@resend.dev'
-        if from_email.lower().endswith('@gmail.com'):
-            from_email = 'onboarding@resend.dev'
-        dashboard_url = getattr(settings, 'DASHBOARD_URL', '').rstrip('/')
-        subject = f'Congratulations, {business_name} storefront is live'
-        text = (
-            f'Congratulations, {business_name}!\n\n'
-            f'Welcome to your new Vendari storefront. Your shop is now live:\n{storefront_url}\n\n'
-            'Before sharing it widely:\n'
-            '- Add products with clear descriptions, prices, stock quantities, and up to six useful photos.\n'
-            '- Review your storefront theme, contact details, delivery options, and WhatsApp number.\n'
-            '- Test the storefront link and place a test order so you know what your customers will see.\n'
-            '- Keep inventory and prices current so customers receive accurate information.\n'
-            '- Check your dashboard regularly for orders, sales, expenses, and low-stock alerts.\n\n'
-            f'Open your dashboard: {dashboard_url}/dashboard\n\nWelcome aboard,\nThe Vendari team\n'
-        )
-        html = f'''<div style="font-family:Arial,sans-serif;line-height:1.6;color:#0B1220;max-width:620px;margin:auto;padding:24px">
-<h1>Congratulations, {business_name}!</h1>
-<p>Welcome to your new Vendari storefront. Your shop is now live.</p>
-<p><a href="{storefront_url}">{storefront_url}</a></p>
-<h2>Next steps</h2><ul>
-<li>Add products with clear descriptions, prices, stock quantities, and up to six useful photos.</li>
-<li>Review your theme, contact details, delivery options, and WhatsApp number.</li>
-<li>Test the storefront link and place a test order.</li>
-<li>Keep inventory and prices current.</li>
-<li>Check your dashboard for orders, sales, expenses, and low-stock alerts.</li>
-</ul><p><a href="{dashboard_url}/dashboard">Open your dashboard</a></p><p>Welcome aboard,<br>The Vendari team</p></div>'''
-        message = EmailMultiAlternatives(subject=subject, body=text, from_email=from_email, to=[user_email])
-        message.attach_alternative(html, 'text/html')
-        message.send(fail_silently=False)
-        return True
-    except Exception:
-        logger.exception('[STOREFRONT_EMAIL] Failed to send publish email to %s', user_email)
-        return False
+    return send_branded_email(
+        user_email,
+        f'{business_name} is open for business',
+        'Your Vendari storefront is live and ready to share with customers.',
+        'Your storefront is live',
+        [
+            f'{business_name} now has a public storefront customers can browse and share.',
+            'Before you promote it, check product names, prices, stock, delivery details, and contact information. You can update your storefront at any time from your dashboard.',
+        ],
+        details=(('Storefront', storefront_url),),
+        action_label='Manage your storefront',
+        action_url=_dashboard_url('/dashboard/storefront'),
+        eyebrow='A NEW WAY TO REACH CUSTOMERS',
+    )
 
 
 def send_team_invite_email(recipient_email, business_name, role, code):
-    if not recipient_email:
-        return False
-    try:
-        from_email = getattr(settings, 'DEFAULT_FROM_EMAIL', '').strip() or 'onboarding@resend.dev'
-        if from_email.lower().endswith('@gmail.com'):
-            from_email = 'onboarding@resend.dev'
-        app_url = getattr(settings, 'DASHBOARD_URL', '').rstrip('/')
-        invite_url = f'{app_url}/accept-invite?token={code}'
-        subject = f'You have been invited to {business_name} on Vendari'
-        text = (
-            f'You have been invited to help manage {business_name} on Vendari.\n\n'
-            f'Role: {role.title()}\n\n'
-            f'Accept your invitation: {invite_url}\n\n'
-            f'Your invitation code is: {code}\n\n'
-            'Use the invited email address when accepting. If you are new to Vendari, create a password. '
-            'If you already have a Vendari account, sign in with your existing account details. '
-            'The invitation expires in 7 days and can only be used once.\n\n'
-            'The Vendari team\n'
-        )
-        html = f'''<div style="font-family:Arial,sans-serif;line-height:1.6;color:#0B1220;max-width:620px;margin:auto;padding:24px">
-<h1>You are invited to {business_name}</h1>
-<p>You have been invited to help manage this business on Vendari.</p>
-<p><strong>Role:</strong> {role.title()}</p>
-<p><a href="{invite_url}" style="display:inline-block;background:#4683EC;color:white;padding:12px 18px;border-radius:8px;text-decoration:none;font-weight:600">Accept invitation</a></p>
-<p>If the button does not work, use this invitation code: <strong>{code}</strong></p>
-<p>Use the invited email address when accepting. New users will create a password; existing users can use their current account details. This invitation expires in 7 days and can only be used once.</p>
-<p>The Vendari team</p></div>'''
-        message = EmailMultiAlternatives(subject=subject, body=text, from_email=from_email, to=[recipient_email])
-        message.attach_alternative(html, 'text/html')
-        message.send(fail_silently=False)
-        return True
-    except Exception:
-        logger.exception('[TEAM_INVITE_EMAIL] Failed to send invite to %s', recipient_email)
-        return False
+    invite_url = f'{_dashboard_url("/accept-invite")}?token={code}'
+    return send_branded_email(
+        recipient_email,
+        f'You have been invited to {business_name} on Vendari',
+        f'Join {business_name} on Vendari as a {role}.',
+        f'You are invited to {business_name}',
+        [
+            'A business owner invited you to work in their Vendari workspace.',
+            'Use the invited email address when you accept. New members can create a password; existing members can sign in. This invitation expires in seven days and can only be used once.',
+        ],
+        details=(('Workspace role', role.title()), ('Invitation code', code)),
+        action_label='Accept invitation',
+        action_url=invite_url,
+        eyebrow='TEAM INVITATION',
+    )
 
 
 def send_storefront_sale_email(business, order):
@@ -90,55 +53,123 @@ def send_storefront_sale_email(business, order):
     if not recipient_email:
         return False
     try:
-        from_email = getattr(settings, 'DEFAULT_FROM_EMAIL', '').strip() or 'onboarding@resend.dev'
-        if from_email.lower().endswith('@gmail.com'):
-            from_email = 'onboarding@resend.dev'
         items = list(order.line_items.select_related('inventory_item').all())
-        summary = '\n'.join(f'- {line.inventory_item.product_name} x {line.quantity}' for line in items)
-        html_summary = ''.join(f'<li>{line.inventory_item.product_name} x {line.quantity}</li>' for line in items)
-
-        delivery_label = dict(getattr(order, 'delivery_option', 'pickup') or 'pickup') if False else None
+        item_summary = ', '.join(
+            f'{line.inventory_item.product_name} × {line.quantity}'
+            for line in items
+        ) or 'Item details are available in your orders.'
         delivery_mode = str(getattr(order, 'delivery_option', '') or 'pickup').lower()
         if delivery_mode == 'delivery':
-            delivery_text = f'Delivery address: {order.customer_address or "Not provided"}'
-            delivery_html = f'<p><strong>Delivery address:</strong> {order.customer_address or "Not provided"}</p>'
+            delivery_summary = f'Delivery · {order.customer_address or "Address not provided"}'
         elif delivery_mode == 'pickup':
-            delivery_text = 'Pickup order: the customer will collect their order from your storefront or business location.'
-            if order.customer_address:
-                delivery_text += f' Pickup details: {order.customer_address}'
-            delivery_html = f'<p><strong>Pickup:</strong> {order.customer_address or "Pickup arrangement is pending; use the customer contact details shown in the dashboard."}</p>'
+            delivery_summary = f'Pickup · {order.customer_address or "Arrange collection with the customer"}'
         else:
-            delivery_text = f'Order type: {delivery_mode.title() or "Checkout"}'
-            if order.customer_address:
-                delivery_text += f' Details: {order.customer_address}'
-            delivery_html = f'<p><strong>Customer details:</strong> {order.customer_address or "No extra delivery information provided."}</p>'
+            delivery_summary = delivery_mode.title() or 'Checkout'
 
-        title = f'New storefront order #{order.pk}'
-        message = (
-            f'New storefront order for {business.name}.\n\n'
-            f'Order: #{order.pk}\n'
-            f'Customer: {order.customer_name} ({order.customer_phone})\n'
-            f'{delivery_text}\n\n'
-            f'{summary}\n\n'
-            f'Amount: N{order.total:,.2f}\n\n'
-            'The customer payment is confirmed. Your payout is pending and typically arrives within 1 business day.\n\n'
-            'The Vendari team\n'
-        )
-        html = f'''<div style="font-family:Arial,sans-serif;line-height:1.6;color:#0B1220;max-width:620px;margin:auto;padding:24px"><h1>Payment confirmed</h1><p>A customer payment for {business.name} has been confirmed.</p><p><strong>Order:</strong> #{order.pk}</p><p><strong>Customer:</strong> {order.customer_name} ({order.customer_phone})</p>{delivery_html}<ul>{html_summary}</ul><p><strong>Amount:</strong> N{order.total:,.2f}</p><p style="padding:14px;border-radius:8px;background:#FFF7E6;color:#7A4B00"><strong>Payout pending:</strong> Your money typically arrives within 1 business day.</p><p>The Vendari team</p></div>'''
-        notification_message = (
-            f'Customer {order.customer_name} placed an order for {business.name}. '
-            f'{delivery_text}'
-        )
         Notification.objects.create(
             business=business,
-            title=title,
-            message=notification_message,
+            title=f'New storefront order #{order.pk}',
+            message=f'Customer {order.customer_name} placed an order for {business.name}. {delivery_summary}',
             link='/dashboard/storefront/orders',
         )
-        message_obj = EmailMultiAlternatives(f'Payment confirmed for storefront order #{order.pk}', message, from_email, [recipient_email])
-        message_obj.attach_alternative(html, 'text/html')
-        message_obj.send(fail_silently=False)
-        return True
+        return send_branded_email(
+            recipient_email,
+            f'Payment confirmed for order #{order.pk}',
+            f'A storefront order for {business.name} has been paid.',
+            'A customer order is paid',
+            [
+                f'A customer payment for {business.name} was confirmed. Review the order and coordinate fulfilment from your dashboard.',
+            ],
+            details=(
+                ('Order', f'#{order.pk}'),
+                ('Customer', f'{order.customer_name} · {order.customer_phone}'),
+                ('Items', item_summary),
+                ('Fulfilment', delivery_summary),
+                ('Order total', f'₦{order.total:,.2f}'),
+                ('Payout', 'Pending'),
+            ),
+            action_label='Review this order',
+            action_url=_dashboard_url('/dashboard/storefront/orders'),
+            eyebrow='STOREFRONT ORDER',
+        )
     except Exception:
         logger.exception('[STOREFRONT_SALE_EMAIL] Failed for order=%s', getattr(order, 'pk', None))
         return False
+
+
+def send_sale_recorded_email(sale):
+    business = sale.business
+    recipient_email = getattr(business.owner, 'email', '')
+    if not recipient_email or sale.storefront_order_id:
+        return False
+
+    customer_name = getattr(sale.customer, 'name', '') if sale.customer_id else ''
+    details = [
+        ('Sale', f'#{sale.pk}'),
+        ('Item', f'{sale.product_name} × {sale.quantity}'),
+        ('Total', f'₦{sale.total:,.2f}'),
+        ('Payment method', sale.payment_method.replace('_', ' ').title()),
+    ]
+    if customer_name:
+        details.append(('Customer', customer_name))
+
+    return send_branded_email(
+        recipient_email,
+        f'Sale #{sale.pk} recorded for {business.name}',
+        f'{sale.product_name} × {sale.quantity} was recorded in your business.',
+        'A new sale has been recorded',
+        [
+            f'A sale was added to {business.name}. Your inventory and sales history have been updated.',
+        ],
+        details=details,
+        action_label='View sales',
+        action_url=_dashboard_url('/dashboard/sales'),
+        eyebrow='SALES ACTIVITY',
+    )
+
+
+def send_invoice_created_email(invoice):
+    recipient_email = getattr(invoice.business.owner, 'email', '')
+    if not recipient_email:
+        return False
+    customer_name = invoice.customer.name if invoice.customer_id else 'No customer selected'
+    return send_branded_email(
+        recipient_email,
+        f'{invoice.doc_type.title()} {invoice.doc_number} created',
+        f'{invoice.doc_type.title()} {invoice.doc_number} was created for {invoice.business.name}.',
+        f'{invoice.doc_type.title()} created',
+        ['A new business document is ready. Review the details and share it with the customer when appropriate.'],
+        details=(
+            ('Document', invoice.doc_number),
+            ('Customer', customer_name),
+            ('Status', invoice.status.title()),
+            ('Total', f'₦{invoice.total:,.2f}'),
+            ('Due date', invoice.due_date.isoformat() if invoice.due_date else 'Not set'),
+        ),
+        action_label='View invoices',
+        action_url=_dashboard_url('/dashboard/invoices'),
+        eyebrow='INVOICE ACTIVITY',
+    )
+
+
+def send_invoice_paid_email(invoice):
+    recipient_email = getattr(invoice.business.owner, 'email', '')
+    if not recipient_email:
+        return False
+    customer_name = invoice.customer.name if invoice.customer_id else 'Customer'
+    return send_branded_email(
+        recipient_email,
+        f'Payment received for {invoice.doc_number}',
+        f'{customer_name} paid {invoice.doc_number}.',
+        'An invoice has been paid',
+        ['A payment was recorded against this invoice. The updated status is available in your invoice list.'],
+        details=(
+            ('Invoice', invoice.doc_number),
+            ('Customer', customer_name),
+            ('Amount', f'₦{invoice.total:,.2f}'),
+            ('Status', 'Paid'),
+        ),
+        action_label='Open invoice activity',
+        action_url=_dashboard_url('/dashboard/invoices'),
+        eyebrow='PAYMENT RECEIVED',
+    )

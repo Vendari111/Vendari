@@ -11,6 +11,7 @@ from inventory.models import InventoryItem
 from sales.models import Sale
 
 from .models import Invoice
+from .serializers import InvoiceSerializer
 
 
 class InvoiceApiTests(APITestCase):
@@ -65,6 +66,54 @@ class InvoiceApiTests(APITestCase):
         self.assertEqual(response.data['subtotal'], '25.00')
         self.assertEqual(response.data['total'], '27.50')
         self.assertEqual(response.data['line_items'][0]['line_total'], '25.00')
+
+    @patch('invoices.serializers.send_invoice_created_email')
+    def test_serializer_creation_sends_owner_notice_after_commit(self, send_notice):
+        serializer = InvoiceSerializer(
+            data={
+                'customer': self.customer_a.pk,
+                'doc_type': Invoice.INVOICE,
+                'status': Invoice.UNPAID,
+                'tax_amount': '2.50',
+                'line_items': [{'description': 'Widget', 'quantity': 2, 'unit_price': '12.50'}],
+            },
+            context={'business': self.business_a},
+        )
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        with self.captureOnCommitCallbacks(execute=True):
+            invoice = serializer.save(business=self.business_a)
+
+        self.assertEqual(invoice.total, Decimal('27.50'))
+        send_notice.assert_called_once_with(invoice)
+
+    @patch('invoices.serializers.send_invoice_paid_email')
+    def test_transition_to_paid_sends_owner_notice_once(self, send_notice):
+        invoice = Invoice.objects.create(
+            business=self.business_a,
+            doc_type=Invoice.INVOICE,
+            status=Invoice.UNPAID,
+        )
+        serializer = InvoiceSerializer(
+            invoice,
+            data={'status': Invoice.PAID},
+            partial=True,
+            context={'business': self.business_a},
+        )
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        with self.captureOnCommitCallbacks(execute=True):
+            serializer.save()
+        send_notice.assert_called_once_with(invoice)
+
+        repeated_update = InvoiceSerializer(
+            invoice,
+            data={'status': Invoice.PAID},
+            partial=True,
+            context={'business': self.business_a},
+        )
+        self.assertTrue(repeated_update.is_valid(), repeated_update.errors)
+        with self.captureOnCommitCallbacks(execute=True):
+            repeated_update.save()
+        send_notice.assert_called_once()
 
     def test_receipt_copies_sale_data(self):
         response = self.client.post(f'/api/businesses/{self.business_a.pk}/sales/{self.sale_a.pk}/receipt/')

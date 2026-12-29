@@ -2,6 +2,7 @@ from django.db import transaction
 from decimal import Decimal
 from rest_framework import serializers
 
+from businesses.email_service import send_sale_recorded_email
 from inventory.models import InventoryItem
 
 from .models import Sale
@@ -51,4 +52,6 @@ class SaleSerializer(serializers.ModelSerializer):
             validated_data['storefront_order'] = self.context['storefront_order']
         item.qty_in_stock -= quantity
         item.save(update_fields=('qty_in_stock', 'updated_at'))
-        return Sale.objects.create(**validated_data)
+        sale = Sale.objects.create(**validated_data)
+        transaction.on_commit(lambda: send_sale_recorded_email(sale))
+        return sale

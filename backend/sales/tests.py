@@ -1,9 +1,14 @@
+from types import SimpleNamespace
+from unittest.mock import patch
+
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from accounts.models import User
 from businesses.models import Business, Membership
+from businesses.email_service import send_sale_recorded_email
 from inventory.models import InventoryItem
+from sales.serializers import SaleSerializer
 
 
 class SalesApiTests(APITestCase):
@@ -30,6 +35,19 @@ class SalesApiTests(APITestCase):
         self.item_a.refresh_from_db()
         self.assertEqual(self.item_a.qty_in_stock, 3)
 
+    @patch('sales.serializers.send_sale_recorded_email')
+    def test_sale_notification_is_sent_after_successful_creation(self, send_notification):
+        serializer = SaleSerializer(
+            data={'item': self.item_a.pk, 'quantity': 1, 'payment_method': 'cash'},
+            context={'business': self.business_a},
+        )
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        with self.captureOnCommitCallbacks(execute=True):
+            sale = serializer.save()
+
+        send_notification.assert_called_once()
+        self.assertEqual(send_notification.call_args.args[0], sale)
+
     def test_sale_rejects_oversell(self):
         response = self.client.post(self.url, {'item': self.item_a.pk, 'quantity': 6, 'payment_method': 'cash'})
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
@@ -54,3 +72,30 @@ class SalesApiTests(APITestCase):
         )
         self.assertEqual(patch_response.status_code, status.HTTP_200_OK)
         self.assertEqual(patch_response.data['status'], 'shipped')
+
+    @patch('businesses.email_service.send_branded_email')
+    def test_sale_email_goes_to_business_owner(self, send_email):
+        sale = SimpleNamespace(
+            business=SimpleNamespace(owner=SimpleNamespace(email='owner@example.com'), name='Owner shop'),
+            storefront_order_id=None,
+            customer_id=None,
+            customer=None,
+            pk=7,
+            product_name='Tea',
+            quantity=2,
+            total=1200,
+            payment_method='cash',
+        )
+
+        self.assertTrue(send_sale_recorded_email(sale))
+        self.assertEqual(send_email.call_args.args[0], 'owner@example.com')
+
+    @patch('businesses.email_service.send_branded_email')
+    def test_storefront_sale_email_is_suppressed_to_avoid_duplicate_order_notice(self, send_email):
+        sale = SimpleNamespace(
+            business=SimpleNamespace(owner=SimpleNamespace(email='owner@example.com'), name='Owner shop'),
+            storefront_order_id=19,
+        )
+
+        self.assertFalse(send_sale_recorded_email(sale))
+        send_email.assert_not_called()

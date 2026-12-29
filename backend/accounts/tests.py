@@ -5,15 +5,51 @@ from unittest.mock import Mock, patch
 from django.conf import settings
 from django.contrib.auth.hashers import check_password
 from django.core.mail import EmailMultiAlternatives
+from django.test import SimpleTestCase, override_settings
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from businesses.models import Business, InviteCode
 from vendari_api.resend_backend import ResendBackend
+from vendari_api.email_templates import send_branded_email
 from .models import PasswordResetCode, User
 from .email_service import send_auth_event_email
 from .views import send_welcome_email
+
+
+class BrandedTransactionalEmailTests(SimpleTestCase):
+	@override_settings(
+		EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
+		DEFAULT_FROM_EMAIL='hello@vendari.name.ng',
+	)
+	def test_template_sends_branded_html_and_escapes_dynamic_content(self):
+		from django.core import mail
+
+		mail.outbox.clear()
+		sent = send_branded_email(
+			'owner@example.com',
+			'Activity notice',
+			'Business activity was recorded.',
+			'<New business>',
+			['A sale contains <unsafe> content.'],
+			details=(('Product', 'Tea & coffee'),),
+			action_url='https://vendari.example/dashboard?source=email&sale=4',
+		)
+
+		self.assertTrue(sent)
+		self.assertEqual(len(mail.outbox), 1)
+		message = mail.outbox[0]
+		self.assertEqual(message.to, ['owner@example.com'])
+		self.assertEqual(message.from_email, 'hello@vendari.name.ng')
+		html_body = message.alternatives[0][0]
+		self.assertIn('&lt;New business&gt;', html_body)
+		self.assertIn('Tea &amp; coffee', html_body)
+		self.assertNotIn('<unsafe>', html_body)
+		self.assertIn('Activity notice', message.subject)
+
+	def test_template_skips_missing_recipient(self):
+		self.assertFalse(send_branded_email('', 'Subject', 'Preheader', 'Heading', []))
 
 
 class AuthEventNotificationTests(APITestCase):
@@ -191,6 +227,17 @@ class WelcomeStateTests(APITestCase):
 		self.assertTrue(result)
 		mock_send.assert_called_once()
 
+	@patch('accounts.views.send_branded_email')
+	def test_welcome_email_uses_actual_trial_expiry(self, send_email):
+		trial_ends_at = timezone.now() + timedelta(days=14)
+		with self.settings(RESEND_API_KEY='test_key'):
+			send_welcome_email('new-owner@example.com', 'Bluebird Market', trial_ends_at)
+
+		details = send_email.call_args.kwargs['details']
+		self.assertEqual(details[1][0], 'Trial access through')
+		self.assertEqual(details[1][1], trial_ends_at.strftime('%B %d, %Y').replace(' 0', ' '))
+		self.assertNotIn('5-day', send_email.call_args.args[4][0])
+
 	@patch('accounts.views.send_verification_email')
 	@patch('accounts.views.send_welcome_email')
 	def test_registration_sends_verification_code_before_welcome_email(self, mock_welcome_email, mock_verification_email):
@@ -219,7 +266,7 @@ class WelcomeStateTests(APITestCase):
 		self.assertEqual(response.status_code, status.HTTP_200_OK)
 		user.refresh_from_db()
 		self.assertTrue(user.is_verified)
-		mock_welcome_email.assert_called_once_with('code-owner@example.com', user.businesses.first().name)
+		mock_welcome_email.assert_called_once_with('code-owner@example.com', user.businesses.first().name, None)
 		self.assertEqual(mock_verification_email.call_count, 0)
 
 	@patch('vendari_api.resend_backend.requests.post')

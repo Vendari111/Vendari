@@ -10,7 +10,6 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.conf import settings
-from django.core.mail import EmailMultiAlternatives
 from django.core import signing
 from django.db import IntegrityError, transaction
 from django.db.models import Q
@@ -24,7 +23,7 @@ from rest_framework.views import APIView
 
 from accounts.models import User
 from businesses.models import Business, Membership, StorefrontOrder
-from businesses.email_service import send_storefront_sale_email
+from businesses.email_service import send_invoice_paid_email, send_storefront_sale_email
 from invoices.models import Invoice, InvoicePayment
 from referrals.models import Commission, Payout
 from referrals.fraud import flag_quick_cancellation
@@ -33,6 +32,7 @@ from .models import Payment, Plan, Subscription, WebhookEvent, membership_paymen
 from .serializers import PaystackInitializeSerializer
 from .utils import has_feature
 from sales.serializers import SaleSerializer
+from vendari_api.email_templates import send_branded_email
 from vendari_api.rate_limits import rate_limited
 
 logger = logging.getLogger(__name__)
@@ -57,25 +57,43 @@ class BillingRateLimitedAPIView(APIView):
             raise Throttled(detail='Too many requests. Please try again in a minute.')
 
 
-def send_subscription_success_email(business, plan):
+def send_subscription_success_email(business, plan, is_first_activation, renews_at):
     recipient = business.owner.email
-    subject = f'Your Vendari {plan.name.title()} plan is active'
-    body = f'''Your Vendari {plan.name.title()} plan is now active.
+    if is_first_activation:
+        subject = 'Welcome to Vendari Pro'
+        heading = f'{business.name} is now on Pro'
+        paragraphs = [
+            'Your payment has been verified and Pro membership is active. Your workspace can now use Vendari’s full business toolkit: advanced reporting, AI analysis and forecasting, voice tools, invoice payments, and team access.',
+            'Your sales, stock, customers, and day-to-day records stay together in one workspace. Open Vendari whenever you are ready to put the additional tools to work.',
+        ]
+        eyebrow = 'WELCOME TO PRO'
+    else:
+        subject = f'Your Vendari Pro payment is confirmed for {business.name}'
+        heading = 'Your Pro membership is up to date'
+        paragraphs = [
+            'Your payment was verified and your Pro membership remains active. Your business workspace and membership features are ready to use.',
+        ]
+        eyebrow = 'MEMBERSHIP PAYMENT'
 
-Business: {business.name}
-Plan: {plan.name.title()}
-Billing: {plan.interval}
-
-Your premium features are now available in your Vendari dashboard.
-Manage your subscription: {settings.DASHBOARD_URL.rstrip('/')}/dashboard/settings/billing
-
-Vendari Support Team
-support@vendari.name.ng
-'''
-    html = f'''<!doctype html><html><body style="margin:0;background:#F7F9FC;color:#0B1220;font-family:Arial,sans-serif;line-height:1.6"><table width="100%" cellspacing="0" cellpadding="0" style="padding:32px 16px;background:#F7F9FC"><tr><td align="center"><table width="100%" cellspacing="0" cellpadding="0" style="max-width:620px;background:#fff;border:1px solid #E3E8F1;border-radius:12px;overflow:hidden"><tr><td style="padding:28px 32px;background:#06122B;color:#fff;font-size:24px;font-weight:700">Vendari</td></tr><tr><td style="padding:32px"><p style="margin:0;color:#16A34A;font-size:12px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase">Payment successful</p><h1 style="color:#06122B;font-size:28px;line-height:1.2">Your {plan.name.title()} plan is active</h1><p>Your payment was confirmed and your premium features are now available.</p><div style="margin:24px 0;padding:16px;border:1px solid #E3E8F1;border-radius:8px;background:#F7F9FC"><strong>Business:</strong> {business.name}<br><strong>Plan:</strong> {plan.name.title()}<br><strong>Billing:</strong> {plan.interval}</div><a href="{settings.DASHBOARD_URL.rstrip('/')}/dashboard/settings/billing" style="display:inline-block;padding:12px 20px;border-radius:8px;background:#4683EC;color:#fff;text-decoration:none;font-weight:700">Open billing</a></td></tr><tr><td style="padding:20px 32px;border-top:1px solid #E3E8F1;color:#8792A2;font-size:12px">Vendari Support Team · support@vendari.name.ng</td></tr></table></td></tr></table></body></html>'''
-    message = EmailMultiAlternatives(subject=subject, body=body, from_email=getattr(settings, 'ADMIN_EMAIL_FROM', settings.DEFAULT_FROM_EMAIL), to=[recipient])
-    message.attach_alternative(html, 'text/html')
-    return message.send(fail_silently=False)
+    renewal_label = 'Renews' if plan.interval == Plan.INTERVAL_MONTHLY else 'Renewal date'
+    renewal_date = renews_at.strftime('%B %d, %Y').replace(' 0', ' ') if renews_at else 'Not available'
+    return send_branded_email(
+        recipient,
+        subject,
+        f'Vendari Pro is active for {business.name}.',
+        heading,
+        paragraphs,
+        details=(
+            ('Workspace', business.name),
+            ('Membership', 'Pro'),
+            ('Billing', plan.interval.title()),
+            ('Payment', f'₦{plan.amount:,.2f}'),
+            (renewal_label, renewal_date),
+        ),
+        action_label='Explore your Pro workspace',
+        action_url=f'{settings.DASHBOARD_URL.rstrip("/")}/dashboard',
+        eyebrow=eyebrow,
+    )
 
 
 def paystack_request(endpoint, payload=None, method='GET'):
@@ -531,6 +549,7 @@ class PaystackWebhookView(APIView):
                 if created and invoice.status != Invoice.PAID:
                     invoice.status = Invoice.PAID
                     invoice.save(update_fields=('status',))
+                    transaction.on_commit(lambda: send_invoice_paid_email(invoice))
             return Response({'status': 'processed' if created else 'already_processed', 'invoice_id': invoice.pk})
         if metadata.get('payment_type') == 'storefront_order':
             order, result = process_storefront_payment(reference, data)
@@ -591,14 +610,25 @@ class PaystackWebhookView(APIView):
                 return Response({'error': 'Invalid membership payment metadata.'}, status=status.HTTP_400_BAD_REQUEST)
             if user is None:
                 user = business.owner
+            paid_at = timezone.now()
             renew_days = 365 if plan.interval == plan.INTERVAL_YEARLY else 30
+            previous_subscription = Subscription.objects.filter(business=business).first()
+            is_first_activation = (
+                previous_subscription is None
+                or previous_subscription.status != Subscription.STATUS_ACTIVE
+                or (
+                    previous_subscription.renews_at is not None
+                    and previous_subscription.renews_at <= paid_at
+                )
+            )
+            renews_at = paid_at + timedelta(days=renew_days)
             subscription, _ = Subscription.objects.update_or_create(
                 business=business,
                 defaults={
                     'plan': plan,
                     'paystack_reference': reference,
                     'status': Subscription.STATUS_ACTIVE,
-                    'renews_at': timezone.now() + timedelta(days=renew_days),
+                    'renews_at': renews_at,
                 },
             )
             payment = Payment.objects.create(
@@ -611,14 +641,13 @@ class PaystackWebhookView(APIView):
                 currency=str(verify_response.get('data', {}).get('currency') or 'NGN'),
                 interval=plan.interval,
                 status='paid',
-                paid_at=timezone.now(),
+                paid_at=paid_at,
                 metadata={'type': 'membership', 'interval': plan.interval, 'user_id': user.pk if user else user_id},
             )
             business.plan = plan
             business.save(update_fields=('plan', 'updated_at'))
             membership_payment_succeeded.send(sender=Payment, payment=payment)
-            try:
-                send_subscription_success_email(business, plan)
-            except Exception:
-                logger.exception('Subscription confirmation email failed for business=%s', business.pk)
+            transaction.on_commit(
+                lambda: send_subscription_success_email(business, plan, is_first_activation, renews_at)
+            )
         return Response({'status': 'processed', 'subscription_id': subscription.pk, 'payment_id': payment.pk})

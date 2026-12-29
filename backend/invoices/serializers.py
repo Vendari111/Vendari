@@ -1,7 +1,9 @@
 from decimal import Decimal
 
+from django.db import transaction
 from rest_framework import serializers
 
+from businesses.email_service import send_invoice_created_email, send_invoice_paid_email
 from customers.models import Customer
 from sales.models import Sale
 from django.utils import timezone
@@ -54,9 +56,11 @@ class InvoiceSerializer(serializers.ModelSerializer):
         invoice.subtotal = subtotal
         invoice.total = subtotal + invoice.tax_amount
         invoice.save(update_fields=('subtotal', 'total'))
+        transaction.on_commit(lambda: send_invoice_created_email(invoice))
         return invoice
 
     def update(self, instance, validated_data):
+        was_paid = instance.status == Invoice.PAID
         line_items = validated_data.pop('line_items', None)
         instance = super().update(instance, validated_data)
         if line_items is not None:
@@ -68,4 +72,6 @@ class InvoiceSerializer(serializers.ModelSerializer):
             instance.subtotal = subtotal
             instance.total = subtotal + instance.tax_amount
             instance.save(update_fields=('subtotal', 'total'))
+        if not was_paid and instance.status == Invoice.PAID:
+            transaction.on_commit(lambda: send_invoice_paid_email(instance))
         return instance

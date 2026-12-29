@@ -358,31 +358,28 @@ export default function ReferralDashboardPage() {
   return (
     <main className="min-h-screen bg-bg px-4 pb-16 pt-20 sm:px-6 md:px-8">
       <div className="mx-auto max-w-6xl space-y-6">
-        <Card className="dashboard-panel overflow-hidden border-blue/20 bg-blue/5">
+        <Card className="dashboard-panel relative isolate overflow-hidden border-0 bg-ink text-white shadow-[var(--shadow-card)]">
+          <div aria-hidden="true" className="absolute -right-16 -top-28 -z-10 h-72 w-72 rounded-full bg-blue/25 blur-3xl" />
           <CardContent className="p-5 sm:p-6">
             <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
               <div className="space-y-3">
-                <div className="inline-flex items-center gap-2 rounded-full border border-blue/20 bg-white/80 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-blue">
+                <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-blue-200">
                   <Gift className="h-3.5 w-3.5" /> Refer & Earn
                 </div>
                 <div>
-                  <h1 className="font-display text-3xl font-semibold text-ink sm:text-4xl">Invite friends. Earn when they become members.</h1>
-                  <p className="mt-2 max-w-xl text-sm text-text-secondary">Share your link, give a friend 14 days free with no card required, and earn when they become a paying member.</p>
+                  <h1 className="font-display text-3xl font-semibold tracking-tight text-white sm:text-4xl">Good businesses grow together.</h1>
+                  <p className="mt-2 max-w-xl text-sm leading-6 text-slate-300">Invite a business to Vendari. They get a 14-day trial with no card required, and you earn when they become a paying member.</p>
                 </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <Button type="button" variant="outline" onClick={copyLink} disabled={!shareLink} className="gap-2"><Copy className="h-4 w-4" /> {copyState ? 'Copied' : 'Copy link'}</Button>
-                <Button type="button" onClick={() => shareNetwork('whatsapp')} disabled={!shareLink} className="gap-2"><MessageCircle className="h-4 w-4" /> WhatsApp</Button>
               </div>
             </div>
 
-            <div className="mt-6 rounded-2xl border border-border bg-white/80 p-3">
+            <div className="mt-6 rounded-2xl border border-white/10 bg-white/[0.06] p-3">
               <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                <div className="min-w-0 flex-1 break-all text-sm font-medium text-ink">{shareLink || 'Preparing your referral link…'}</div>
+                <div className="min-w-0 flex-1 break-all text-sm font-medium text-white">{shareLink || 'Preparing your referral link…'}</div>
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" disabled={!shareLink} onClick={() => shareNetwork('whatsapp')} className="inline-flex items-center gap-2 rounded-lg border border-border bg-bg px-3 py-2 text-xs font-semibold text-ink disabled:opacity-50"><MessageCircle className="h-3.5 w-3.5" /> WhatsApp</button>
-                  <button type="button" disabled={!shareLink} onClick={() => shareNetwork('facebook')} className="inline-flex items-center gap-2 rounded-lg border border-border bg-bg px-3 py-2 text-xs font-semibold text-ink disabled:opacity-50"><Facebook className="h-3.5 w-3.5" /> Facebook</button>
-                  <button type="button" disabled={!shareLink} onClick={() => shareNetwork('x')} className="inline-flex items-center gap-2 rounded-lg border border-border bg-bg px-3 py-2 text-xs font-semibold text-ink disabled:opacity-50"><X className="h-3.5 w-3.5" /> X</button>
+                  <button type="button" disabled={!shareLink} onClick={() => shareNetwork('whatsapp')} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"><MessageCircle className="h-3.5 w-3.5" /> WhatsApp</button>
+                  <button type="button" disabled={!shareLink} onClick={() => shareNetwork('facebook')} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"><Facebook className="h-3.5 w-3.5" /> Facebook</button>
+                  <button type="button" disabled={!shareLink} onClick={() => shareNetwork('x')} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"><X className="h-3.5 w-3.5" /> X</button>
                   <button type="button" disabled={!shareLink} onClick={copyShareText} className="dashboard-primary inline-flex min-h-10 items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"><Copy className="h-3.5 w-3.5" /> Copy text</button>
                 </div>
               </div>
@@ -397,7 +394,7 @@ export default function ReferralDashboardPage() {
                   } catch {
                     toast.error('Copy failed. Please try again.')
                   }
-                }} className="rounded-xl border border-border bg-surface/80 px-3 py-2 text-left text-sm text-text-secondary hover:bg-bg disabled:opacity-50">
+                }} className="break-all rounded-xl border border-white/10 bg-white/[0.04] px-3 py-3 text-left text-sm leading-5 text-slate-300 transition-colors hover:bg-white/[0.08] disabled:opacity-50">
                   {message}{shareLink || 'Your referral link will appear here'}
                 </button>
               ))}

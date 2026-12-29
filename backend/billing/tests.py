@@ -2,9 +2,12 @@ import hashlib
 import hmac
 import json
 from datetime import timedelta
+from decimal import Decimal
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.conf import settings
+from django.test import SimpleTestCase
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -12,9 +15,36 @@ from rest_framework.test import APITestCase
 from accounts.models import User
 from businesses.models import Business, Membership, StorefrontOrder, StorefrontOrderLineItem, StorefrontSettings
 from inventory.models import InventoryItem
+from invoices.models import Invoice
 from sales.models import Sale
 
 from .models import Payment, Plan, Subscription, WebhookEvent
+from .views import send_subscription_success_email
+
+
+class SubscriptionConfirmationEmailTests(SimpleTestCase):
+    @patch('billing.views.send_branded_email')
+    def test_first_activation_uses_pro_welcome_message(self, send_email):
+        business = SimpleNamespace(name='Bluebird Market', owner=SimpleNamespace(email='owner@example.com'))
+        plan = SimpleNamespace(interval=Plan.INTERVAL_MONTHLY, amount=Decimal('4999.00'))
+        renews_at = timezone.now() + timedelta(days=30)
+
+        send_subscription_success_email(business, plan, True, renews_at)
+
+        self.assertEqual(send_email.call_args.args[1], 'Welcome to Vendari Pro')
+        self.assertEqual(send_email.call_args.kwargs['eyebrow'], 'WELCOME TO PRO')
+        self.assertEqual(send_email.call_args.kwargs['details'][2], ('Billing', 'Monthly'))
+        self.assertEqual(send_email.call_args.args[0], 'owner@example.com')
+
+    @patch('billing.views.send_branded_email')
+    def test_active_subscription_payment_is_not_presented_as_a_first_welcome(self, send_email):
+        business = SimpleNamespace(name='Bluebird Market', owner=SimpleNamespace(email='owner@example.com'))
+        plan = SimpleNamespace(interval=Plan.INTERVAL_YEARLY, amount=Decimal('49999.00'))
+
+        send_subscription_success_email(business, plan, False, None)
+
+        self.assertIn('payment is confirmed', send_email.call_args.args[1])
+        self.assertEqual(send_email.call_args.kwargs['eyebrow'], 'MEMBERSHIP PAYMENT')
 
 
 class PaystackInitializeTests(APITestCase):
@@ -295,3 +325,39 @@ class PaystackWebhookTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertFalse(Subscription.objects.filter(paystack_reference='invoice-ref-1').exists())
+
+    @patch('billing.views.send_invoice_paid_email')
+    def test_verified_invoice_payment_emails_owner_once(self, send_email):
+        invoice = Invoice.objects.create(
+            business=self.business,
+            doc_type=Invoice.INVOICE,
+            status=Invoice.UNPAID,
+            total=Decimal('25.00'),
+        )
+        payload = {
+            'event': 'charge.success',
+            'data': {
+                'reference': 'invoice-paid-ref',
+                'status': 'success',
+                'amount': 2500,
+                'currency': 'NGN',
+                'metadata': {
+                    'payment_type': 'invoice',
+                    'invoice_id': invoice.pk,
+                    'business_id': self.business.pk,
+                },
+            },
+        }
+        body = json.dumps(payload).encode()
+        signature = hmac.new(settings.PAYSTACK_SECRET_KEY.encode(), body, hashlib.sha512).hexdigest()
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(self.url, body, content_type='application/json', HTTP_X_PAYSTACK_SIGNATURE=signature)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['status'], 'processed')
+        send_email.assert_called_once_with(invoice)
+
+        replay = self.client.post(self.url, body, content_type='application/json', HTTP_X_PAYSTACK_SIGNATURE=signature)
+        self.assertEqual(replay.status_code, status.HTTP_200_OK)
+        self.assertEqual(replay.data['status'], 'already_processed')
+        send_email.assert_called_once()

@@ -16,6 +16,7 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from businesses.models import Business
+from vendari_api.email_templates import send_branded_email
 from vendari_api.rate_limits import rate_limited, too_many_requests
 from .email_service import send_auth_event_email
 from .models import EmailVerificationToken, PasswordResetCode, User
@@ -26,43 +27,20 @@ logger = logging.getLogger(__name__)
 
 
 def send_verification_email(user_email, code):
-    default_from = getattr(settings, 'DEFAULT_FROM_EMAIL', 'onboarding@resend.dev').strip() or 'onboarding@resend.dev'
-    if default_from.lower().endswith('@gmail.com'):
-        default_from = 'onboarding@resend.dev'
-
-    subject = 'Verify your Vendari email'
-    html_content = f'''
-<!DOCTYPE html>
-<html>
-<head>
-    <meta charset="UTF-8">
-</head>
-<body style="font-family: Arial, sans-serif; line-height: 1.6; color: #0B1220; background: #f7f9fc; padding: 24px;">
-    <div style="max-width: 560px; margin: 0 auto; background: white; border-radius: 12px; padding: 32px;">
-        <h2 style="margin-top: 0;">Verify your email</h2>
-        <p>Use the code below to complete your Vendari registration:</p>
-        <div style="font-size: 32px; letter-spacing: 8px; font-weight: 700; padding: 18px 0; text-align: center; background: #eef3ff; border-radius: 8px; color: #1d4ed8;">{code}</div>
-        <p>This code expires soon. If you did not create this account, you can ignore this email.</p>
-    </div>
-</body>
-</html>
-'''
-    text_content = f'''Verify your Vendari email
-
-Use the code below to complete your registration:
-
-{code}
-
-This code expires soon. If you did not create this account, you can ignore this email.
-'''
-    message = EmailMultiAlternatives(
-        subject=subject,
-        body=text_content,
-        from_email=default_from,
-        to=[user_email],
+    return send_branded_email(
+        user_email,
+        'Your Vendari verification code',
+        'Enter this one-time code to verify your email and finish setting up your workspace.',
+        'Verify your email',
+        [
+            'Enter this one-time code in Vendari to confirm your email address and finish setting up your business workspace.',
+            'If you did not start this signup, you can safely ignore this email.',
+        ],
+        details=(('Your verification code', code),),
+        action_label='Continue to Vendari',
+        action_url=f'{settings.DASHBOARD_URL.rstrip("/")}/verify-email',
+        eyebrow='ONE QUICK SECURITY CHECK',
     )
-    message.attach_alternative(html_content, 'text/html')
-    return message.send(fail_silently=False)
 
 
 def send_password_reset_email(user_email, code):
@@ -85,96 +63,45 @@ def token_pair(user):
     return {'access': str(refresh.access_token), 'refresh': str(refresh)}
 
 
-def send_welcome_email(user_email, business_name):
+def send_welcome_email(user_email, business_name, trial_ends_at=None):
     """
     Send a welcome email immediately and log any failure without breaking registration.
     This avoids background-thread issues on managed hosts where the request worker can
     terminate before a daemon thread finishes.
     """
-    logger.info(f'[WELCOME_EMAIL] Starting immediate send for user={user_email}, business={business_name}')
+    logger.info('[WELCOME_EMAIL] Sending onboarding email for user=%s', user_email)
     try:
-        from_email = getattr(settings, 'DEFAULT_FROM_EMAIL', '').strip() or 'onboarding@resend.dev'
-        if from_email.lower().endswith('@gmail.com'):
-            from_email = 'onboarding@resend.dev'
-        logger.info(
-            '[WELCOME_EMAIL] Configuration: from_email=%s, resend_api_key_set=%s, backend=%s',
-            from_email,
-            bool(getattr(settings, 'RESEND_API_KEY', '')),
-            getattr(settings, 'EMAIL_BACKEND', ''),
-        )
-
         if not getattr(settings, 'RESEND_API_KEY', ''):
             raise ValueError('RESEND_API_KEY is not configured.')
 
-        dashboard_url = settings.DASHBOARD_URL
-        subject = f'Welcome to Vendari, {business_name}'
-        html_content = f'''
-<!DOCTYPE html>
-<html>
-<head>
-    <meta charset="UTF-8">
-    <style>
-        body {{ font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; line-height: 1.6; color: #0B1220; }}
-        .container {{ max-width: 600px; margin: 0 auto; padding: 20px; }}
-        .header {{ margin-bottom: 30px; }}
-        .header h1 {{ font-size: 24px; font-weight: 600; color: #06122B; margin: 0 0 10px 0; }}
-        .content {{ margin-bottom: 30px; color: #4B5768; }}
-        .cta {{ display: inline-block; background: linear-gradient(135deg, #4683EC 0%, #4954F1 100%); color: white; text-decoration: none; padding: 12px 24px; border-radius: 8px; font-weight: 600; margin: 20px 0; }}
-        .footer {{ font-size: 14px; color: #8792A2; border-top: 1px solid #E3E8F1; padding-top: 20px; }}
-    </style>
-</head>
-<body>
-    <div class="container">
-        <div class="header">
-            <h1>Welcome to Vendari</h1>
-        </div>
-        <div class="content">
-            <p>Hi there,</p>
-            <p>Your {business_name} account is ready with a free 5-day trial of Vendari. Start recording sales and inventory right away — track what's low before it runs out, and see the real numbers about your business, computed live.</p>
-            <p>Your trial lasts 5 days. After that, Vendari access pauses until you subscribe for ₦4,999 per month.</p>
-            <a href="{dashboard_url}/dashboard" class="cta">Go to your dashboard</a>
-            <p>Need help getting started? Reach out anytime — we're here to make this smooth for you.</p>
-        </div>
-        <div class="footer">
-            <p>Vendari — track sales, inventory, and expenses. Made for business owners who want clarity, not complexity.</p>
-        </div>
-    </div>
-</body>
-</html>
-'''
-        text_content = f'''Welcome to Vendari
+        trial_end_date = trial_ends_at.strftime('%B %d, %Y').replace(' 0', ' ') if trial_ends_at else None
+        trial_paragraph = (
+            f'Your workspace trial is available through {trial_end_date}. Bring your daily sales, stock, '
+            'customers, and expenses into one clear operating picture.'
+            if trial_end_date
+            else 'Your business workspace is ready. Bring your daily sales, stock, customers, and expenses into one clear operating picture.'
+        )
+        email_details = [('Workspace', business_name)]
+        if trial_end_date:
+            email_details.append(('Trial access through', trial_end_date))
 
-Hi there,
-
-Your {business_name} account is ready with a free 5-day trial of Vendari. Start recording sales and inventory right away — track what's low before it runs out, and see the real numbers about your business, computed live.
-
-Your trial lasts 5 days. After that, Vendari access pauses until you subscribe for ₦4,999 per month.
-
-Go to your dashboard: {dashboard_url}/dashboard
-
-Need help getting started? Reach out anytime — we're here to make this smooth for you.
-
-Vendari — track sales, inventory, and expenses. Made for business owners who want clarity, not complexity.
-'''
-
-        logger.info(
-            '[WELCOME_EMAIL] Creating EmailMultiAlternatives with from_email=%s, to=%s, subject=%s',
-            from_email,
+        result = send_branded_email(
             user_email,
-            subject[:50],
+            f'Welcome to Vendari, {business_name}',
+            f'{business_name} is ready for its first day with Vendari.',
+            f'Welcome to Vendari, {business_name}',
+            [
+                trial_paragraph,
+                'Start with the essentials, then explore the reporting, AI, voice, payment, and team tools available with Pro membership.',
+                'You can review monthly or yearly Pro billing and current prices in your membership settings.',
+            ],
+            details=email_details,
+            action_label='Open your workspace',
+            action_url=f'{settings.DASHBOARD_URL.rstrip("/")}/dashboard',
+            eyebrow='YOUR WORKSPACE IS READY',
         )
-        message = EmailMultiAlternatives(
-            subject=subject,
-            body=text_content,
-            from_email=from_email,
-            to=[user_email],
-        )
-        message.attach_alternative(html_content, 'text/html')
-
-        logger.info('[WELCOME_EMAIL] Calling message.send() via %s...', settings.EMAIL_BACKEND)
-        result = message.send(fail_silently=False)
-        logger.info('[WELCOME_EMAIL] SUCCESS: message.send() returned %s for %s', result, user_email)
-        return True
+        logger.info('[WELCOME_EMAIL] Send completed: success=%s user=%s', result, user_email)
+        return result
     except Exception:
         logger.exception('[WELCOME_EMAIL] EXCEPTION for %s', user_email)
         return False
@@ -241,7 +168,7 @@ class VerifyEmailView(APIView):
 
         business = Business.objects.filter(owner=verification.user).first()
         if business:
-            send_welcome_email(verification.user.email, business.name)
+            send_welcome_email(verification.user.email, business.name, business.trial_ends_at)
 
         return Response({'message': 'Email verified successfully.'})
 
