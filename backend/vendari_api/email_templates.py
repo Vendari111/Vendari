@@ -1,11 +1,32 @@
 import html
 import logging
+import threading
 
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
 
+from vendari_api.resend_backend import ResendBackend
+
 
 logger = logging.getLogger(__name__)
+
+
+def _deliver_via_resend(message, subject, recipient):
+    try:
+        sent = ResendBackend().send_messages([message])
+        if sent != 1:
+            logger.error(
+                '[BRANDED_EMAIL] Resend accepted %s emails (expected 1): subject=%s recipient=%s',
+                sent,
+                subject,
+                recipient,
+            )
+            return False
+        logger.info('[BRANDED_EMAIL] Delivered via Resend: subject=%s recipient=%s', subject, recipient)
+        return True
+    except Exception:
+        logger.exception('[BRANDED_EMAIL] Failed to send via Resend: subject=%s recipient=%s', subject, recipient)
+        return False
 
 
 def send_branded_email(
@@ -19,6 +40,7 @@ def send_branded_email(
     action_label='Open Vendari',
     action_url=None,
     eyebrow='YOUR BUSINESS, IN FOCUS',
+    background=False,
 ):
     if not recipient:
         return False
@@ -98,7 +120,16 @@ Vendari · A clearer way to run your business<br>
             to=[recipient],
         )
         message.attach_alternative(html_body, 'text/html')
-        return message.send(fail_silently=False) == 1
+        if background:
+            thread = threading.Thread(
+                target=_deliver_via_resend,
+                args=(message, subject, recipient),
+                daemon=True,
+                name='vendari-email',
+            )
+            thread.start()
+            return True
+        return _deliver_via_resend(message, subject, recipient)
     except Exception:
         logger.exception('Branded transactional email failed: subject=%s recipient=%s', subject, recipient)
         return False

@@ -21,15 +21,29 @@ export default function NotificationBell() {
   const [notifications, setNotifications] = useState<NotificationData[]>([])
   const [open, setOpen] = useState(false)
 
+  const lastFetchedRef = useRef(0)
+
   const loadNotifications = async () => {
+    lastFetchedRef.current = Date.now()
     const result = await getNotifications()
     if (result.success) setNotifications(result.data)
   }
 
   useEffect(() => {
     loadNotifications()
-    const interval = window.setInterval(loadNotifications, 60_000)
-    return () => window.clearInterval(interval)
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') loadNotifications()
+    }, 60_000)
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastFetchedRef.current > 30_000) {
+        loadNotifications()
+      }
+    }
+    document.addEventListener('visibilitychange', handleVisibility)
+    return () => {
+      window.clearInterval(interval)
+      document.removeEventListener('visibilitychange', handleVisibility)
+    }
   }, [])
 
   useEffect(() => {

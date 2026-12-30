@@ -1,3 +1,4 @@
+from decimal import Decimal
 import hmac
 import logging
 from datetime import timedelta
@@ -5,6 +6,8 @@ from datetime import timedelta
 from django.conf import settings
 from django.core.cache import cache
 from django.core.mail import EmailMultiAlternatives
+from django.db.models import Count, DateTimeField, DecimalField, Max, OuterRef, Subquery, Sum, Value
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.permissions import AllowAny
@@ -14,6 +17,8 @@ from rest_framework.views import APIView
 from accounts.permissions import IsBusinessMember
 from businesses.models import Business, Membership
 from invoices.models import Invoice
+from sales.models import Sale
+from vendari_api.resend_backend import ResendBackend
 
 from .models import Customer, CustomerReminder
 from .serializers import CustomerSerializer
@@ -76,8 +81,7 @@ def send_trial_reminder_email(business, days_left):
 
         message = EmailMultiAlternatives(subject=subject, body=text, from_email=from_email, to=[recipient_email])
         message.attach_alternative(html, 'text/html')
-        message.send(fail_silently=False)
-        return True
+        return ResendBackend().send_messages([message]) == 1
     except Exception:
         logger.exception('[TRIAL_REMINDER_EMAIL] Failed for business_id=%s days_left=%s', getattr(business, 'pk', None), days_left)
         return False
@@ -123,8 +127,7 @@ def send_trial_expired_email(business):
 
         message = EmailMultiAlternatives(subject=subject, body=text, from_email=from_email, to=[recipient_email])
         message.attach_alternative(html, 'text/html')
-        message.send(fail_silently=False)
-        return True
+        return ResendBackend().send_messages([message]) == 1
     except Exception:
         logger.exception('[TRIAL_EXPIRED_EMAIL] Failed for business_id=%s', getattr(business, 'pk', None))
         return False
@@ -170,8 +173,7 @@ def send_customer_reminder_email(customer, business, reminder_type, invoice=None
 
         message = EmailMultiAlternatives(subject=subject, body=body, from_email=from_email, to=[email])
         message.attach_alternative(html, 'text/html')
-        message.send(fail_silently=False)
-        return True
+        return ResendBackend().send_messages([message]) == 1
     except Exception:
         logger.exception('[CUSTOMER_REMINDER_EMAIL] Failed to send reminder to customer_id=%s business_id=%s', getattr(customer, 'pk', None), getattr(business, 'pk', None))
         return False
@@ -293,7 +295,52 @@ class CustomerViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         memberships = Membership.objects.filter(user=self.request.user).values('business_id')
         business_id = self.kwargs.get('business_pk', self.kwargs.get('business_id'))
-        return Customer.objects.filter(business_id=business_id, business_id__in=memberships).select_related('business')
+        sales_total_sq = (
+            Sale.objects.filter(customer_id=OuterRef('pk'))
+            .values('customer_id')
+            .annotate(total=Sum('total'))
+            .values('total')[:1]
+        )
+        sales_count_sq = (
+            Sale.objects.filter(customer_id=OuterRef('pk'))
+            .values('customer_id')
+            .annotate(cnt=Count('id'))
+            .values('cnt')[:1]
+        )
+        last_sale_sq = (
+            Sale.objects.filter(customer_id=OuterRef('pk'))
+            .values('customer_id')
+            .annotate(last=Max('sold_at'))
+            .values('last')[:1]
+        )
+        owing_sq = (
+            Invoice.objects.filter(
+                customer_id=OuterRef('pk'),
+                doc_type=Invoice.INVOICE,
+                status=Invoice.UNPAID,
+            )
+            .values('customer_id')
+            .annotate(total=Sum('total'))
+            .values('total')[:1]
+        )
+        return (
+            Customer.objects.filter(business_id=business_id, business_id__in=memberships)
+            .select_related('business')
+            .annotate(
+                _total_spent=Coalesce(
+                    Subquery(sales_total_sq, output_field=DecimalField(max_digits=12, decimal_places=2)),
+                    Value(Decimal('0.00')),
+                    output_field=DecimalField(max_digits=12, decimal_places=2),
+                ),
+                _order_count=Coalesce(Subquery(sales_count_sq), Value(0)),
+                _last_purchase_at=Subquery(last_sale_sq, output_field=DateTimeField()),
+                _owing_amount=Coalesce(
+                    Subquery(owing_sq, output_field=DecimalField(max_digits=12, decimal_places=2)),
+                    Value(Decimal('0.00')),
+                    output_field=DecimalField(max_digits=12, decimal_places=2),
+                ),
+            )
+        )
 
     def list(self, request, *args, **kwargs):
         queryset = self.filter_queryset(self.get_queryset())

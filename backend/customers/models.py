@@ -59,6 +59,8 @@ class Customer(models.Model):
 
     @property
     def total_spent(self):
+        if hasattr(self, '_total_spent'):
+            return self._total_spent if self._total_spent is not None else Decimal('0.00')
         from sales.models import Sale
 
         total = self.sales.aggregate(
@@ -68,10 +70,14 @@ class Customer(models.Model):
 
     @property
     def order_count(self):
+        if hasattr(self, '_order_count'):
+            return int(self._order_count or 0)
         return self.sales.count()
 
     @property
     def last_purchase_date(self):
+        if hasattr(self, '_last_purchase_at'):
+            return self._last_purchase_at.date() if self._last_purchase_at else None
         sale = self.sales.order_by('-sold_at').only('sold_at').first()
         if not sale:
             return None
@@ -86,6 +92,8 @@ class Customer(models.Model):
 
     @property
     def owing_amount(self):
+        if hasattr(self, '_owing_amount'):
+            return self._owing_amount if self._owing_amount is not None else Decimal('0.00')
         from invoices.models import Invoice
 
         total = self.invoices.filter(doc_type=Invoice.INVOICE, status=Invoice.UNPAID).aggregate(

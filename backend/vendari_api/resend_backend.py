@@ -51,9 +51,17 @@ class ResendBackend(BaseEmailBackend):
                         'Content-Type': 'application/json',
                     },
                     json=payload,
-                    timeout=30,
+                    timeout=10,
                 )
+                if not response.ok:
+                    logger.error(
+                        '[RESEND_BACKEND] Resend rejected email (status=%s) to=%s body=%s',
+                        response.status_code,
+                        list(message.to),
+                        response.text[:500],
+                    )
                 response.raise_for_status()
+                logger.info('[RESEND_BACKEND] Resend accepted email to=%s subject=%s', list(message.to), message.subject)
                 sent += 1
             except Exception:
                 logger.exception('[RESEND_BACKEND] Email send failed for %s', list(message.to))

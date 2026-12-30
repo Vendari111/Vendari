@@ -13,6 +13,13 @@ def _dashboard_url(path):
     return f'{getattr(settings, "DASHBOARD_URL", "").rstrip("/")}{path}'
 
 
+def _business_recipient_email(business):
+    owner_email = str(getattr(getattr(business, 'owner', None), 'email', '') or '').strip()
+    if owner_email:
+        return owner_email
+    return str(getattr(business, 'email', '') or '').strip()
+
+
 def send_storefront_published_email(user_email, business_name, storefront_url):
     return send_branded_email(
         user_email,
@@ -99,7 +106,7 @@ def send_storefront_sale_email(business, order):
 
 def send_sale_recorded_email(sale):
     business = sale.business
-    recipient_email = getattr(business.owner, 'email', '')
+    recipient_email = _business_recipient_email(business)
     if not recipient_email or sale.storefront_order_id:
         return False
 
@@ -125,6 +132,68 @@ def send_sale_recorded_email(sale):
         action_label='View sales',
         action_url=_dashboard_url('/dashboard/sales'),
         eyebrow='SALES ACTIVITY',
+        background=True,
+    )
+
+
+def send_expense_recorded_email(expense):
+    business = expense.business
+    recipient_email = _business_recipient_email(business)
+    if not recipient_email:
+        return False
+
+    details = [
+        ('Expense', f'#{expense.pk}'),
+        ('Category', str(expense.category or 'General').title()),
+        ('Amount', f'₦{expense.amount:,.2f}'),
+        ('Payment method', str(expense.payment_method or 'Other').replace('_', ' ').title()),
+        ('Date', expense.date.isoformat() if getattr(expense, 'date', None) else 'Today'),
+    ]
+    if getattr(expense, 'description', ''):
+        details.append(('Note', str(expense.description).strip()[:160]))
+
+    return send_branded_email(
+        recipient_email,
+        f'Expense #{expense.pk} recorded for {business.name}',
+        f'{expense.category} (₦{expense.amount:,.2f}) was logged in your business.',
+        'A new expense has been recorded',
+        [
+            f'An expense was added to {business.name}. Your profit and expense records have been updated.',
+        ],
+        details=details,
+        action_label='View expenses',
+        action_url=_dashboard_url('/dashboard/expenses'),
+        eyebrow='EXPENSE ACTIVITY',
+        background=True,
+    )
+
+
+def send_customer_created_email(customer):
+    business = customer.business
+    recipient_email = _business_recipient_email(business)
+    if not recipient_email:
+        return False
+
+    details = [
+        ('Customer', customer.name),
+        ('Phone', customer.phone or 'Not provided'),
+    ]
+    if getattr(customer, 'email', ''):
+        details.append(('Email', customer.email))
+
+    return send_branded_email(
+        recipient_email,
+        f'New customer added to {business.name}',
+        f'{customer.name} was added to your customer list.',
+        'A new customer was added',
+        [
+            f'{customer.name} has been added to {business.name}. You can now link sales, invoices, and reminders to this customer.',
+        ],
+        details=details,
+        action_label='View customers',
+        action_url=_dashboard_url('/dashboard/customers'),
+        eyebrow='CUSTOMER ACTIVITY',
+        background=True,
     )
 
 

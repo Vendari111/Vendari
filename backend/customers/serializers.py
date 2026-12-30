@@ -1,4 +1,7 @@
+from django.db import transaction
 from rest_framework import serializers
+
+from businesses.email_service import send_customer_created_email
 
 from .models import Customer
 
@@ -19,3 +22,8 @@ class CustomerSerializer(serializers.ModelSerializer):
             'last_purchase_date', 'days_since_last_purchase', 'segment', 'owing_amount',
         )
         read_only_fields = ('business', 'created_at', 'updated_at')
+
+    def create(self, validated_data):
+        customer = super().create(validated_data)
+        transaction.on_commit(lambda: send_customer_created_email(customer))
+        return customer
