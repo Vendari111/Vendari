@@ -1022,26 +1022,27 @@ export default function InventoryPage() {
       </main>
 
       <Dialog open={productOpen} onOpenChange={setProductOpen}>
-        <DialogContent className="max-h-[calc(100dvh-1.5rem)] max-w-2xl overflow-hidden p-0 sm:max-h-[90vh]">
-          <form onSubmit={handleSaveProduct} className="flex max-h-[calc(100dvh-1.5rem)] flex-col sm:max-h-[90vh]">
-            <DialogHeader className="border-b border-border px-5 py-4 text-left">
-              <DialogTitle className="font-display text-xl text-ink">
+        <DialogContent className="flex max-h-[calc(100dvh-1.5rem)] flex-col gap-0 overflow-hidden rounded-t-2xl border border-border bg-surface p-0 sm:max-h-[90vh] sm:max-w-2xl sm:rounded-2xl [&>div:first-child]:hidden">
+          <div className="mx-auto mt-2.5 h-1.5 w-12 shrink-0 rounded-full bg-border sm:hidden" />
+          <form onSubmit={handleSaveProduct} className="flex min-h-0 flex-1 flex-col">
+            <DialogHeader className="shrink-0 border-b border-border px-5 pb-4 pt-3 pr-14 text-left sm:px-6 sm:pt-5 sm:pr-14">
+              <DialogTitle className="font-display text-xl font-semibold text-ink">
                 {editingId ? 'Edit product' : 'Add product'}
               </DialogTitle>
-              <DialogDescription>
+              <DialogDescription className="text-text-secondary">
                 {editingId ? 'Update the details stored for this product.' : 'Create a product and set its current stock.'}
               </DialogDescription>
             </DialogHeader>
 
-            <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5">
-              <div className="flex items-center justify-between">
+            <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <h3 className="font-display text-sm font-semibold text-ink">Product information</h3>
                 {!editingId && (
                   <VoiceInputButton
                     context="inventory"
                     businessId={business.id}
                     onExtracted={handleVoiceExtracted}
-                    className="text-xs"
+                    className="shrink-0 whitespace-nowrap border-border bg-bg text-xs text-ink hover:border-blue hover:bg-surface hover:text-blue"
                   />
                 )}
               </div>
@@ -1106,7 +1107,7 @@ export default function InventoryPage() {
                       accept="image/*"
                       multiple
                       onChange={(event) => handleImageChange(event.target.files)}
-                      className="h-11"
+                      className="h-auto min-h-11 px-2.5 py-2 text-sm text-text-secondary"
                     />
                     <p className="mt-2 text-xs leading-5 text-text-muted">
                       Choose up to 6 images. The first image is the product cover. Existing images stay unchanged when no new files are selected while editing.
@@ -1182,11 +1183,21 @@ export default function InventoryPage() {
               </div>
             </div>
 
-            <DialogFooter className="sticky bottom-0 border-t border-border bg-surface px-5 py-3 sm:justify-end">
-              <Button type="button" variant="outline" className="min-h-11 flex-1 sm:flex-none" onClick={() => setProductOpen(false)}>
+            <DialogFooter className="shrink-0 gap-2.5 border-t border-border bg-bg px-5 py-4 sm:justify-end sm:px-6">
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11 w-full border-border bg-surface text-ink hover:bg-bg sm:w-auto sm:min-w-28"
+                onClick={() => setProductOpen(false)}
+                disabled={saving}
+              >
                 Cancel
               </Button>
-              <LoadingButton type="submit" loading={saving} className="dashboard-primary min-h-11 flex-1 sm:flex-none">
+              <LoadingButton
+                type="submit"
+                loading={saving}
+                className="dashboard-primary min-h-11 w-full sm:w-auto sm:min-w-36"
+              >
                 {editingId ? 'Save changes' : 'Add product'}
               </LoadingButton>
             </DialogFooter>
