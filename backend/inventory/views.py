@@ -19,6 +19,7 @@ from accounts.permissions import IsBusinessMember
 from businesses.models import Business, Membership
 
 from .models import InventoryItem
+from .screenshot_import import ScreenshotImportError, extract_products_from_images
 from .serializers import InventoryItemSerializer
 
 
@@ -165,6 +166,28 @@ class InventoryItemViewSet(BusinessScopedViewSet):
                     imported += 1
 
         return Response({'configured': True, 'catalog_id': catalog_id, 'imported': imported, 'updated': updated, 'skipped': skipped, 'detail': f'Meta catalog sync complete: {imported} added, {updated} updated.'})
+
+    @action(detail=False, methods=['post'], url_path='screenshot-import')
+    def screenshot_import(self, request, business_pk=None):
+        """Read products from uploaded catalog screenshots or price-list photos. Nothing is saved; the seller reviews first."""
+        self.business()  # 404 if the business does not exist; membership is checked by IsBusinessMember.
+        files = request.FILES.getlist('images') or request.FILES.getlist('image')
+        try:
+            products = extract_products_from_images(files)
+        except ScreenshotImportError as error:
+            return Response({'detail': error.detail, 'code': error.code}, status=error.status_code)
+        if not products:
+            return Response({
+                'products': [],
+                'count': 0,
+                'code': 'no_products',
+                'detail': 'No products were found in these images. Try clearer screenshots of your catalog or price list.',
+            })
+        missing_prices = sum(1 for product in products if product['selling_price'] is None)
+        detail = f'Found {len(products)} product{"" if len(products) == 1 else "s"}.'
+        if missing_prices:
+            detail += f' {missing_prices} had no visible price, so check those before importing.'
+        return Response({'products': products, 'count': len(products), 'missing_prices': missing_prices, 'detail': detail})
 
     @action(detail=False, methods=['post'], url_path='storefront-visibility')
     def storefront_visibility(self, request, business_pk=None):

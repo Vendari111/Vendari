@@ -262,6 +262,26 @@ export async function getInventory(businessId: string) {
 
 export type MetaCatalog = { id: string; name: string; product_count?: number }
 
+export type ScreenshotProduct = {
+  product_name: string
+  selling_price: string | null
+  description: string
+  category: string
+  qty_in_stock: number | null
+}
+
+export async function extractProductsFromScreenshots(businessId: string, formData: FormData) {
+  try {
+    const data = await apiJson<{ products: ScreenshotProduct[]; count: number; code?: string; detail?: string }>(
+      `/businesses/${businessId}/inventory/screenshot-import/`,
+      { method: 'POST', body: formData, timeoutMs: 90000 },
+    )
+    return { success: true as const, data }
+  } catch (error) {
+    return { success: false as const, error: error instanceof Error ? error.message : 'Could not read these screenshots' }
+  }
+}
+
 export async function getMetaCatalogs(businessId: string) {
   return request<{ configured: boolean; catalogs?: MetaCatalog[]; selected_catalog_id?: string; detail?: string }>(`/businesses/${businessId}/inventory/meta-sync/`)
 }
