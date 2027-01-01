@@ -157,6 +157,11 @@ class BusinessSerializer(serializers.ModelSerializer):
         value = ''.join(character for character in value.strip() if character.isdigit())
         return value or None
 
+    def validate(self, attrs):
+        if attrs.get('whatsapp_number') == '':
+            attrs['whatsapp_number'] = None
+        return attrs
+
     class Meta:
         model = Business
         fields = tuple(

@@ -56,6 +56,22 @@ class BusinessProfileTests(APITestCase):
 		self.assertEqual(self.business.phone, '08012345678')
 		self.assertTrue(self.business.logo.name.startswith('business_logos/'))
 
+	def test_multipart_profile_update_clears_empty_whatsapp_number(self):
+		other_business = Business.objects.create(owner=self.user, name='Other Business')
+		self.business.whatsapp_number = '2348012345678'
+		self.business.save(update_fields=['whatsapp_number'])
+
+		response = self.client.patch(
+			f'/api/businesses/{self.business.pk}/',
+			{'name': 'Updated Business', 'whatsapp_number': ''},
+			format='multipart',
+		)
+
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		self.business.refresh_from_db()
+		self.assertIsNone(self.business.whatsapp_number)
+		self.assertIsNone(other_business.whatsapp_number)
+
 	def test_business_response_keeps_payment_summary_after_profile_update(self):
 		self.business.bank_code = '058'
 		self.business.bank_account_number = '1234567890'
