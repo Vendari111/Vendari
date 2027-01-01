@@ -23,6 +23,8 @@ type StorefrontSettings = {
   slug?: string
   is_published?: boolean
   whatsapp_number?: string
+  primary_color?: string
+  accent_color?: string
 }
 
 const CARD_WIDTH = 2100
@@ -72,22 +74,45 @@ function loadCardImage(src: string) {
   return new Promise<HTMLImageElement>((resolve, reject) => {
     const image = new Image()
     image.onload = () => resolve(image)
-    image.onerror = () => reject(new Error('Vendari branding could not be loaded for your card.'))
+    image.onerror = () => reject(new Error('The store QR code could not be prepared.'))
     image.src = src
   })
 }
 
-async function createBusinessCard(url: string, businessName: string, phone: string) {
+function colorLuminance(color: string) {
+  const channels = color.slice(1).match(/.{2}/g)?.map((channel) => parseInt(channel, 16) / 255)
+  if (!channels || channels.length !== 3) return 0
+  const [red, green, blue] = channels.map((channel) =>
+    channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4,
+  )
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+}
+
+function cardColor(value: string | undefined, fallback: string, requireContrast = false) {
+  if (!value || !/^#[\da-f]{6}$/i.test(value)) return fallback
+  if (!requireContrast) return value
+
+  const luminance = colorLuminance(value)
+  const backgroundLuminance = colorLuminance(INK)
+  const contrast = (Math.max(luminance, backgroundLuminance) + 0.05) /
+    (Math.min(luminance, backgroundLuminance) + 0.05)
+  return contrast >= 4.5 ? value : fallback
+}
+
+async function createBusinessCard(
+  url: string,
+  businessName: string,
+  phone: string,
+  primaryColor: string,
+  accentColor: string,
+) {
   const qrDataUrl = await QRCode.toDataURL(url, {
     errorCorrectionLevel: 'H',
     margin: 4,
     width: 850,
     color: { dark: INK, light: '#FFFFFF' },
   })
-  const [qrImage, brandLogo] = await Promise.all([
-    loadCardImage(qrDataUrl),
-    loadCardImage('/vendari-dark-blue-bg.png'),
-  ])
+  const qrImage = await loadCardImage(qrDataUrl)
 
   const canvas = document.createElement('canvas')
   canvas.width = CARD_WIDTH
@@ -103,18 +128,24 @@ async function createBusinessCard(url: string, businessName: string, phone: stri
   context.fill()
   context.drawImage(qrImage, 170, 175, 850, 850)
 
-  context.drawImage(brandLogo, 1450, 80, 360, 360)
   const detailsCenter = 1630
   context.textAlign = 'center'
+  context.fillStyle = primaryColor
+  context.font = '600 34px Arial, sans-serif'
+  context.fillText('SCAN TO VISIT OUR STORE', detailsCenter, 290)
+
   context.fillStyle = '#F7F9FC'
   context.font = '700 116px Arial, sans-serif'
-  context.fillText(fitText(context, businessName, 820, 116), detailsCenter, 650)
+  context.fillText(fitText(context, businessName, 820, 116), detailsCenter, 480)
 
-  context.fillStyle = BLUE
+  const accent = context.createLinearGradient(1320, 0, 1940, 0)
+  accent.addColorStop(0, primaryColor)
+  accent.addColorStop(1, accentColor)
+  context.fillStyle = accent
   roundedRect(context, 1320, 684, 620, 14, 7)
   context.fill()
 
-  context.fillStyle = BLUE
+  context.fillStyle = primaryColor
   context.font = '600 34px Arial, sans-serif'
   context.fillText('BUSINESS LINE', detailsCenter, 776)
   context.fillStyle = '#F7F9FC'
@@ -172,6 +203,8 @@ export default function StorefrontSharePage() {
   const phone = business?.phone?.trim() || business?.business_phone?.trim() ||
     business?.whatsapp_number?.trim() || settings?.whatsapp_number?.trim() || ''
   const storeUrl = settings?.slug ? getStorefrontUrl(settings.slug, true) : ''
+  const primaryColor = cardColor(settings?.primary_color, BLUE, true)
+  const accentColor = cardColor(settings?.accent_color, primaryColor)
   const canShareLink = Boolean(storeUrl && settings?.is_published)
   const canDownloadCard = Boolean(cardImage && canShareLink && phone)
 
@@ -184,14 +217,14 @@ export default function StorefrontSharePage() {
     let active = true
     setCardImage('')
     setCardError('')
-    createBusinessCard(storeUrl, businessName, phone)
+    createBusinessCard(storeUrl, businessName, phone, primaryColor, accentColor)
       .then((image) => { if (active) setCardImage(image) })
       .catch((error: unknown) => {
         if (active) setCardError(error instanceof Error ? error.message : 'The store card could not be created.')
       })
 
     return () => { active = false }
-  }, [storeUrl, businessName, phone])
+  }, [storeUrl, businessName, phone, primaryColor, accentColor])
 
   const copyStoreLink = async () => {
     try {
