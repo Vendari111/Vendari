@@ -8,7 +8,7 @@ from rest_framework.test import APITestCase
 
 from accounts.models import User
 from businesses.models import Business, Membership
-from billing.models import Subscription
+from billing.models import Plan, Subscription, UsageRecord
 from expenses.models import Expense
 from inventory.models import InventoryItem
 from sales.models import Sale
@@ -69,12 +69,52 @@ class InsightsTests(APITestCase):
 
 	def test_insights_endpoint_feature_gate(self):
 		self.client.force_authenticate(self.user)
-		from billing.models import Plan
 
 		self.business.plan = Plan.objects.create(name='pro', feature_flags={'ai_insights': False})
-		self.business.save(update_fields=['plan'])
+		self.business.trial_ends_at = timezone.now() + timedelta(days=1)
+		self.business.save(update_fields=['plan', 'trial_ends_at'])
 		response = self.client.get(f'/api/businesses/{self.business.pk}/ai-insights/')
 		self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+	def test_insights_endpoint_generates_results_without_a_celery_worker(self):
+		self.business.plan = Plan.objects.create(name='pro', feature_flags={'ai_insights': True})
+		self.business.save(update_fields=['plan'])
+		Subscription.objects.create(
+			business=self.business,
+			plan=self.business.plan,
+			status=Subscription.STATUS_ACTIVE,
+			renews_at=timezone.now() + timedelta(days=30),
+		)
+		self.client.force_authenticate(self.user)
+
+		with patch('ai_insights.tasks._summarize', return_value='Computed business insight'):
+			response = self.client.get(f'/api/businesses/{self.business.pk}/ai-insights/')
+
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		self.assertTrue(response.data)
+		self.assertTrue(any(item['summary_text'] == 'Computed business insight' for item in response.data))
+
+	@override_settings(GEMINI_API_KEY='')
+	def test_ask_requires_ai_configuration_without_consuming_allowance(self):
+		self.business.plan = Plan.objects.create(name='pro', feature_flags={'nl_reporting': True})
+		self.business.save(update_fields=['plan'])
+		Subscription.objects.create(
+			business=self.business,
+			plan=self.business.plan,
+			status=Subscription.STATUS_ACTIVE,
+			renews_at=timezone.now() + timedelta(days=30),
+		)
+		self.client.force_authenticate(self.user)
+
+		response = self.client.post(
+			f'/api/businesses/{self.business.pk}/ask/',
+			{'question': 'How much did I sell?'},
+			format='json',
+		)
+
+		self.assertEqual(response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+		self.assertIn('not configured', response.data['detail'])
+		self.assertFalse(UsageRecord.objects.filter(business=self.business, metric='ai_questions').exists())
 
 	@override_settings(GEMINI_API_KEY='test-key')
 	@patch('ai_insights.query_service.response_text', return_value='Your sales total was 123.45.')
@@ -85,8 +125,6 @@ class InsightsTests(APITestCase):
 		function_calls.return_value = [call]
 		initial = type('Response', (), {'candidates': [type('Candidate', (), {'content': object()})()]})()
 		generate_content.side_effect = [initial, object()]
-		from billing.models import Plan
-
 		self.business.plan = Plan.objects.create(name='pro', feature_flags={
 			'ai_insights': True,
 			'nl_reporting': True,

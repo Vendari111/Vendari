@@ -18,5 +18,9 @@ services:
         sync: false
       - key: RESEND_API_KEY
         sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
       - key: DEFAULT_FROM_EMAIL
         value: 'Vendari Support Team <support@vendari.name.ng>'

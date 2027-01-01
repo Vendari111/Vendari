@@ -8,7 +8,7 @@ from .query_tools import QUERY_TOOL_DEFINITIONS, QUERY_TOOLS
 
 def answer_business_question(business, question):
     if not settings.GEMINI_API_KEY:
-        return {'answer': 'AI reporting is not configured yet.', 'data_used': {}}
+        raise RuntimeError('AI reporting is not configured.')
 
     initial = generate_content(
         question,

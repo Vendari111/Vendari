@@ -83,7 +83,7 @@ def compute_business_insights(business_id):
                 'estimated_days_until_stockout': round(days_until_stockout, 2),
             }))
 
-    if Sale.objects.filter(business=business).exists() or Expense.objects.filter(business=business).exists() or items.exists():
+    if Sale.objects.filter(business=business).exists() or Expense.objects.filter(business=business).exists() or items:
         for period_days, start, prior_start in ((7, current_7_start, prior_7_start), (30, current_30_start, prior_30_start)):
             previous_end = start
             sales = _number(Sale.objects.filter(business=business, sold_at__gte=start).aggregate(total=Sum('total'))['total'])

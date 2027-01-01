@@ -1,9 +1,11 @@
 import json
 import logging
 import tempfile
+from datetime import timedelta
 from decimal import Decimal
 
 from django.conf import settings
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -35,11 +37,17 @@ class BusinessInsightsView(APIView):
 		if not has_feature(business, 'ai_insights'):
 			return Response({'detail': 'AI insights are not enabled for this business plan.'}, status=status.HTTP_403_FORBIDDEN)
 		insights = AIInsight.objects.filter(business=business).order_by('-generated_at')[:10]
-		if not insights.exists():
+		latest_insight = AIInsight.objects.filter(business=business).order_by('-generated_at').first()
+		if latest_insight is None or latest_insight.generated_at <= timezone.now() - timedelta(days=1):
 			try:
-				compute_business_insights.delay(business.pk)
+				compute_business_insights(business.pk)
+				insights = AIInsight.objects.filter(business=business).order_by('-generated_at')[:10]
 			except Exception:
-				logger.exception('Unable to queue insights generation for business=%s', business.pk)
+				logger.exception('Unable to generate insights for business=%s', business.pk)
+				return Response(
+					{'detail': 'Business insights could not be generated right now. Please try again.'},
+					status=status.HTTP_503_SERVICE_UNAVAILABLE,
+				)
 		return Response(AIInsightSerializer(insights, many=True).data)
 
 
@@ -55,17 +63,26 @@ class BusinessAskView(APIView):
 		business = Business.objects.get(pk=business_id)
 		if not has_feature(business, 'nl_reporting'):
 			return Response({'detail': 'Natural-language reporting is not enabled for this business plan.'}, status=status.HTTP_403_FORBIDDEN)
+		question = request.data.get('question', '')
+		if not isinstance(question, str):
+			return Response({'detail': 'Question must be text.'}, status=status.HTTP_400_BAD_REQUEST)
+		question = question.strip()
+		if not question:
+			return Response({'detail': 'Question is required.'}, status=status.HTTP_400_BAD_REQUEST)
+		if not settings.GEMINI_API_KEY.strip():
+			return Response(
+				{'detail': 'AI answers are temporarily unavailable because the AI service is not configured.'},
+				status=status.HTTP_503_SERVICE_UNAVAILABLE,
+			)
 		allowed, _, limit = consume_usage(business, 'ai_questions')
 		if not allowed:
 			return Response({'detail': f'You have used your monthly AI question allowance of {limit}. Upgrade to continue.'}, status=status.HTTP_429_TOO_MANY_REQUESTS)
-		question = request.data.get('question', '').strip()
-		if not question:
-			return Response({'detail': 'Question is required.'}, status=status.HTTP_400_BAD_REQUEST)
 		try:
 			return Response(answer_business_question(business, question))
 		except GeminiRateLimitError:
 			return Response({'detail': 'AI is busy, try again in a moment.'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
 		except Exception:
+			logger.exception('Unable to answer AI question for business=%s', business.pk)
 			return Response({'detail': 'Unable to answer this question right now.'}, status=status.HTTP_502_BAD_GATEWAY)
 
 
