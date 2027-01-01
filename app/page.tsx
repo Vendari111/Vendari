@@ -6,13 +6,37 @@ import { redirect } from "next/navigation";
 import { HeroMotion, ParallaxMockup, ScrollReveal } from "@/components/landing-motion";
 import { TestimonialCarousel } from "@/components/testimonial-carousel";
 import { StorefrontShowcasePreview } from "@/components/storefront-showcase-preview";
+import { ShareableBusinessAssets } from "@/components/shareable-business-assets";
 
 export const metadata: Metadata = {
   title: "Vendari - Business Management App for Growing Businesses",
   description:
-    "Manage sales, inventory, expenses, customers, and storefronts in one workspace, with AI-powered insights and clear monthly or yearly pricing.",
+    "Manage sales, inventory, expenses, and your online store in Vendari. Create product graphics, service rate cards, and QR business cards as shareable PNGs.",
+  keywords: [
+    "Vendari",
+    "business management app",
+    "sales and inventory software",
+    "online storefront",
+    "product graphics maker",
+    "service rate card maker",
+    "QR business card",
+    "shareable business graphics",
+  ],
   alternates: {
     canonical: "https://www.vendari.name.ng",
+  },
+  openGraph: {
+    title: "Vendari | Run your business and create shareable brand graphics",
+    description: "Manage your business, then create downloadable product graphics, service rate cards, and QR business cards from your live storefront.",
+    url: "https://www.vendari.name.ng",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    site: "@vendari_ng",
+    creator: "@vendari_ng",
+    title: "Vendari | Business tools and shareable brand graphics",
+    description: "Create product graphics, service rate cards, and QR business cards from your Vendari storefront.",
   },
 };
 import { ConciergeOverview } from "@/components/concierge-content";
@@ -871,6 +895,8 @@ export default async function Home() {
       <ScrollReveal direction="left" delay={0.06}>
         <StorefrontShowcase />
       </ScrollReveal>
+
+      <ShareableBusinessAssets />
 
       <CatalogImportFeature />
 

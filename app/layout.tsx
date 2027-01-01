@@ -7,12 +7,21 @@ import { Toaster } from '@/components/ui/sonner'
 import './globals.css'
 
 const siteUrl = 'https://www.vendari.name.ng'
-const siteDescription = 'Vendari helps growing businesses manage sales, inventory, expenses, customers, and storefronts in one workspace, with AI-powered insights and clear monthly or yearly pricing.'
+const siteDescription = 'Vendari helps growing businesses manage sales, inventory, expenses, customers, and online storefronts, then create shareable product graphics, service rate cards, and QR business cards.'
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: 'Vendari - Business Management App for Growing Businesses',
   description: siteDescription,
+  keywords: [
+    'Vendari',
+    'business management app',
+    'sales and inventory software',
+    'online storefront',
+    'product graphics maker',
+    'service rate card maker',
+    'QR business card',
+  ],
   robots: {
     index: true,
     follow: true,
@@ -41,7 +50,7 @@ export const metadata: Metadata = {
     ],
   },
   twitter: {
-    card: 'summary',
+    card: 'summary_large_image',
     site: '@vendari_ng',
     creator: '@vendari_ng',
     title: 'Vendari - Business Management App for Growing Businesses',
@@ -96,6 +105,27 @@ export default function RootLayout({
     ],
     description: siteDescription,
   }
+  const softwareJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    name: 'Vendari',
+    applicationCategory: 'BusinessApplication',
+    operatingSystem: 'Web',
+    url: siteUrl,
+    description: siteDescription,
+    featureList: [
+      'Sales, inventory, expense, and customer management',
+      'Online storefronts with shareable QR business cards',
+      'Downloadable product graphics with product purchase QR codes',
+      'Downloadable service rate cards with storefront QR codes',
+      'Business insights and reporting',
+    ],
+    publisher: {
+      '@type': 'Organization',
+      name: 'Vendari',
+      url: siteUrl,
+    },
+  }
 
   return (
     <html lang="en">
@@ -103,6 +133,10 @@ export default function RootLayout({
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(softwareJsonLd) }}
         />
         <meta name="theme-color" content="#06122B" />
         <meta name="apple-mobile-web-app-capable" content="yes" />

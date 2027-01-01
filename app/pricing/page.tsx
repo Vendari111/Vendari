@@ -5,14 +5,14 @@ import { PricingIntervalCard } from '@/components/pricing-interval-card'
 
 export const metadata: Metadata = {
   title: 'Pricing | Vendari',
-  description: 'Simple Vendari pricing for sales, inventory, customers, reporting, and daily business operations.',
+  description: 'One Vendari membership for business management, online storefronts, downloadable product graphics, service rate cards, and QR business cards.',
   alternates: {
     canonical: 'https://www.vendari.name.ng/pricing',
   },
   robots: { index: true, follow: true },
   openGraph: {
     title: 'Vendari Pricing | One complete business workspace',
-    description: 'See Vendari membership pricing for sales, inventory, customers, reports, expenses, and storefront tools.',
+    description: 'See Vendari membership pricing for business tools, online storefronts, product graphics, service rate cards, and QR business cards.',
     url: 'https://www.vendari.name.ng/pricing',
     type: 'website',
   },

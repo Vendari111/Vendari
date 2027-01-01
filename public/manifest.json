@@ -1,7 +1,7 @@
 {
   "name": "Vendari - Business Management App",
   "short_name": "Vendari",
-  "description": "Track sales, inventory, and expenses. Made for business owners who want clarity, not complexity.",
+  "description": "Manage your business and online storefront, then create shareable product graphics, service rate cards, and QR business cards.",
   "start_url": "/",
   "display": "standalone",
   "display_override": ["window-controls-overlay", "standalone"],
