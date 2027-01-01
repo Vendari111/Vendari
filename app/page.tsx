@@ -10,7 +10,7 @@ import { StorefrontShowcasePreview } from "@/components/storefront-showcase-prev
 export const metadata: Metadata = {
   title: "Vendari - Business Management App for Growing Businesses",
   description:
-    "Run sales, stock, money, and customers from one business management app, with a unified social inbox and Vendari AI coming soon.",
+    "Manage sales, inventory, expenses, customers, and storefronts in one workspace, with AI-powered insights and clear monthly or yearly pricing.",
   alternates: {
     canonical: "https://www.vendari.name.ng",
   },
@@ -115,6 +115,37 @@ const features = [
     "Start with what you need now and keep the same platform as the business gets bigger.",
     Store,
   ],
+] as const;
+
+const trustSignals = [
+  {
+    title: "Your business data isn’t for sale",
+    copy: "Our privacy policy explains what information we use and how to make a privacy request. We do not sell your business data.",
+    icon: LockKeyhole,
+    href: "/privacy",
+    link: "Read our privacy policy",
+  },
+  {
+    title: "Know where payments go",
+    copy: "For Paystack payments, funds go to your business’s linked bank account. Vendari does not hold customer payment funds.",
+    icon: Wallet,
+    href: "#faq",
+    link: "Read the payment FAQ",
+  },
+  {
+    title: "See the price before you start",
+    copy: "Try the complete membership for five days, then choose monthly or yearly billing. There are no feature tiers.",
+    icon: CircleDollarSign,
+    href: "/pricing",
+    link: "View membership pricing",
+  },
+  {
+    title: "Early access, openly",
+    copy: "Vendari is an independent product in active early access. We’re onboarding businesses and improving from direct feedback.",
+    icon: MessageCircle,
+    href: "/about",
+    link: "Read our story",
+  },
 ] as const;
 
 const catalogImportHighlights = [
@@ -713,6 +744,26 @@ export default async function Home() {
         </div>
       </section>
 
+      <section className="border-b border-border bg-surface px-5 py-16 sm:px-8 sm:py-20" aria-labelledby="trust-heading">
+        <div className="mx-auto max-w-7xl">
+          <div className="max-w-2xl">
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue">The important details, upfront</p>
+            <h2 id="trust-heading" className="mt-4 font-display text-3xl font-semibold leading-tight text-ink sm:text-4xl">Trust starts with straight answers.</h2>
+            <p className="mt-4 text-base leading-7 text-text-secondary">Understand how the product, pricing, payments, and data policies work before you sign up.</p>
+          </div>
+          <div className="mt-9 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {trustSignals.map(({ title, copy, icon: Icon, href, link }) => (
+              <article key={title} className="rounded-xl border border-border bg-bg p-5">
+                <Icon className="h-5 w-5 text-blue" aria-hidden="true" />
+                <h3 className="mt-5 font-display text-lg font-semibold text-ink">{title}</h3>
+                <p className="mt-2 text-sm leading-6 text-text-secondary">{copy}</p>
+                <Link href={href} className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-blue hover:underline">{link}<ArrowRight className="h-3.5 w-3.5" /></Link>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
       <ScrollReveal direction="left">
         <section
           id="how-it-works"
@@ -1003,7 +1054,7 @@ export default async function Home() {
               Business operations, with less guesswork. One clear place for the
               work behind the work.
             </p>
-            <a href="tel:09016615446" className="mt-5 inline-flex text-lg font-semibold text-white hover:text-blue">0901 661 5446</a>
+            <a href="tel:08031642354" className="mt-5 inline-flex text-lg font-semibold text-white hover:text-blue">0803 164 2354</a>
             <p className="mt-1 text-xs text-white/45">Talk to the Vendari team</p>
             <div className="mt-6 flex items-center gap-3">
               <a
@@ -1016,7 +1067,7 @@ export default async function Home() {
                 <Music2 className="h-4 w-4" />
               </a>
               <a
-                href="https://x.com/vendarihq?s=11"
+                href="https://x.com/vendari_ng"
                 target="_blank"
                 rel="noreferrer"
                 aria-label="Vendari on X"
@@ -1084,7 +1135,7 @@ export default async function Home() {
         </div>
         <div className="mx-auto mt-10 flex max-w-7xl flex-col gap-2 border-t border-white/10 pt-5 text-xs text-white/40 sm:flex-row sm:items-center sm:justify-between">
           <p>© 2026 Vendari</p>
-          <div className="flex flex-col gap-2 text-left sm:items-end"><a href="tel:09016615446" className="text-sm font-semibold text-white hover:text-blue">Call Vendari: 0901 661 5446</a><p>Built for retailers and service businesses.</p></div>
+          <div className="flex flex-col gap-2 text-left sm:items-end"><a href="tel:08031642354" className="text-sm font-semibold text-white hover:text-blue">Call Vendari: 0803 164 2354</a><p>Built for retailers and service businesses.</p></div>
         </div>
       </footer>
     </main>

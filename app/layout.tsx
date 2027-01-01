@@ -7,7 +7,7 @@ import { Toaster } from '@/components/ui/sonner'
 import './globals.css'
 
 const siteUrl = 'https://www.vendari.name.ng'
-const siteDescription = 'Vendari is a business management app that helps growing businesses track sales, stock, money, and customers in one clear place.'
+const siteDescription = 'Vendari helps growing businesses manage sales, inventory, expenses, customers, and storefronts in one workspace, with AI-powered insights and clear monthly or yearly pricing.'
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -42,6 +42,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary',
+    site: '@vendari_ng',
+    creator: '@vendari_ng',
     title: 'Vendari - Business Management App for Growing Businesses',
     description: siteDescription,
     images: ['/vendari-logo-png.png'],
@@ -90,7 +92,7 @@ export default function RootLayout({
     logo: `${siteUrl}/vendari-logo-png.png`,
     sameAs: [
       'https://www.tiktok.com/@vendari_ng?_r=1&_t=ZS-99dm8ICiMdT',
-      'https://x.com/vendarihq?s=11',
+      'https://x.com/vendari_ng',
     ],
     description: siteDescription,
   }
