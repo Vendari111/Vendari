@@ -2,7 +2,7 @@ import 'server-only'
 
 import { cookies, headers } from 'next/headers'
 
-type ApiOptions = RequestInit & { skipRefresh?: boolean }
+type ApiOptions = RequestInit & { skipRefresh?: boolean; timeoutMs?: number }
 
 const DEFAULT_API_TIMEOUT_MS = 15000
 const REFRESH_TIMEOUT_MS = 10000
@@ -32,7 +32,7 @@ export async function appOrigin() {
 }
 
 export async function apiFetch(path: string, options: ApiOptions = {}): Promise<Response> {
-  const { skipRefresh, ...requestOptions } = options
+  const { skipRefresh, timeoutMs, ...requestOptions } = options
   const cookieStore = await cookies()
   const access = cookieStore.get('vendari_access')?.value
   const requestHeaders = new Headers(requestOptions.headers)
@@ -40,7 +40,7 @@ export async function apiFetch(path: string, options: ApiOptions = {}): Promise<
   if (!(requestOptions.body instanceof FormData)) requestHeaders.set('Content-Type', 'application/json')
   const fullUrl = apiUrl(path)
   const controller = new AbortController()
-  const timeoutId = setTimeout(() => controller.abort(), DEFAULT_API_TIMEOUT_MS)
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs ?? DEFAULT_API_TIMEOUT_MS)
 
   try {
     const response = await fetch(fullUrl, { ...requestOptions, headers: requestHeaders, cache: 'no-store', signal: controller.signal })

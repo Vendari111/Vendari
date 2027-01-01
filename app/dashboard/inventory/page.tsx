@@ -28,9 +28,8 @@ import {
   deleteInventoryItem,
   getBusiness,
   getInventory,
-  getMetaCatalogs,
+  extractProductsFromScreenshots,
   getSales,
-  syncMetaCatalog,
   updateInventoryItem,
 } from '@/app/actions/business'
 import { VoiceInputButton } from '@/components/voice-input-button'
@@ -113,6 +112,50 @@ const EMPTY_FORM: ProductForm = {
 
 const PAGE_SIZE = 12
 
+type CatalogPreviewItem = {
+  product_name: string
+  category: string
+  qty_in_stock: number
+  unit_cost: number
+  selling_price: number
+  description: string
+  price_missing?: boolean
+}
+
+const MAX_SCREENSHOTS = 8
+const MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024
+const MAX_SCREENSHOT_TOTAL_BYTES = 5.5 * 1024 * 1024
+const SCREENSHOT_TYPES = ['image/jpeg', 'image/png', 'image/webp']
+const HEIC_TYPES = ['image/heic', 'image/heif']
+
+// Phone screenshots can be large, so shrink them in the browser before upload when needed.
+async function prepareScreenshot(file: File): Promise<File> {
+  const bitmap = await createImageBitmap(file).catch(() => null)
+  if (!bitmap) return file
+  const maxSide = 1800
+  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height))
+  const isHeic = HEIC_TYPES.includes(file.type.toLowerCase()) || /\.(heic|heif)$/i.test(file.name)
+  if (!isHeic && scale === 1 && file.size <= 1.5 * 1024 * 1024) {
+    bitmap.close()
+    return file
+  }
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+  const context = canvas.getContext('2d')
+  if (!context) {
+    bitmap.close()
+    return file
+  }
+  context.fillStyle = '#ffffff'
+  context.fillRect(0, 0, canvas.width, canvas.height)
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  bitmap.close()
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.88))
+  if (!blob || blob.size >= file.size) return file
+  return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' })
+}
+
 function formatMoney(value: number) {
   return `₦${Number(value || 0).toLocaleString('en-NG', {
     minimumFractionDigits: 2,
@@ -179,13 +222,12 @@ export default function InventoryPage() {
 
   const [importOpen, setImportOpen] = useState(false)
   const [catalogText, setCatalogText] = useState('')
-  const [catalogPreview, setCatalogPreview] = useState<Array<{ product_name: string; category: string; qty_in_stock: number; unit_cost: number; selling_price: number; description: string }>>([])
+  const [catalogPreview, setCatalogPreview] = useState<CatalogPreviewItem[]>([])
   const [catalogImporting, setCatalogImporting] = useState(false)
-  const [metaConfigured, setMetaConfigured] = useState<boolean | null>(null)
-  const [metaCatalogs, setMetaCatalogs] = useState<Array<{ id: string; name: string; product_count?: number }>>([])
-  const [metaCatalogId, setMetaCatalogId] = useState('')
-  const [metaDetail, setMetaDetail] = useState('')
-  const [metaSyncing, setMetaSyncing] = useState(false)
+  const [screenshotFiles, setScreenshotFiles] = useState<File[]>([])
+  const [screenshotReading, setScreenshotReading] = useState(false)
+  const [screenshotError, setScreenshotError] = useState('')
+  const [previewSource, setPreviewSource] = useState<'file' | 'screenshots' | null>(null)
 
   useEffect(() => {
     const timeout = window.setTimeout(() => setDebouncedSearch(search.trim().toLowerCase()), 250)
@@ -209,10 +251,9 @@ export default function InventoryPage() {
         return
       }
       setBusiness(businessData)
-      const [inventoryResult, salesResult, metaResult] = await Promise.all([
+      const [inventoryResult, salesResult] = await Promise.all([
         getInventory(businessData.id),
         getSales(businessData.id),
-        getMetaCatalogs(businessData.id),
       ])
       if (!inventoryResult.success) {
         setLoadError('error' in inventoryResult ? inventoryResult.error : 'Failed to load inventory')
@@ -221,15 +262,6 @@ export default function InventoryPage() {
         setInventory(inventoryResult.data || [])
       }
       setSales(salesResult.success ? salesResult.data || [] : [])
-      if (metaResult.success) {
-        setMetaConfigured(metaResult.data.configured)
-        setMetaDetail(metaResult.data.detail || '')
-        setMetaCatalogs(metaResult.data.catalogs || [])
-        setMetaCatalogId(metaResult.data.selected_catalog_id || metaResult.data.catalogs?.[0]?.id || '')
-      } else {
-        setMetaConfigured(true)
-        setMetaDetail(metaResult.error || 'The catalog service could not be reached.')
-      }
     } catch (error) {
       console.error('[Inventory] Error:', error)
       setLoadError('Failed to load inventory')
@@ -453,12 +485,109 @@ export default function InventoryPage() {
     const text = await file.text()
     setCatalogText(text)
     setCatalogPreview(parseCatalog(text))
+    setPreviewSource('file')
   }
 
   const handleCatalogPreview = () => {
     const preview = parseCatalog(catalogText)
     setCatalogPreview(preview)
+    setPreviewSource('file')
     if (!preview.length) toast.error('No recognizable products were found')
+  }
+
+  const handleScreenshotSelect = (files: FileList | null) => {
+    setScreenshotError('')
+    const selected = Array.from(files || [])
+    if (!selected.length) return
+    const unsupported = selected.find((file) => {
+      const type = file.type.toLowerCase()
+      if (SCREENSHOT_TYPES.includes(type) || HEIC_TYPES.includes(type)) return false
+      // Some phones leave the type empty, so fall back to the file extension.
+      return !(type === '' && /\.(jpe?g|png|webp|heic|heif)$/i.test(file.name))
+    })
+    if (unsupported) {
+      setScreenshotError(`"${unsupported.name}" is not a supported image. Use JPG, PNG, or WEBP screenshots.`)
+      return
+    }
+    if (selected.length > MAX_SCREENSHOTS) {
+      setScreenshotError(`Choose up to ${MAX_SCREENSHOTS} images at a time.`)
+      return
+    }
+    const tooLarge = selected.find((file) => file.size > MAX_SCREENSHOT_BYTES * 4)
+    if (tooLarge) {
+      setScreenshotError(`"${tooLarge.name}" is too large. Use an image under 20 MB.`)
+      return
+    }
+    setScreenshotFiles(selected)
+  }
+
+  const handleScreenshotRead = async () => {
+    if (!screenshotFiles.length) {
+      setScreenshotError('Choose at least one screenshot or photo first.')
+      return
+    }
+    setScreenshotError('')
+    setScreenshotReading(true)
+    try {
+      const prepared: File[] = []
+      for (const file of screenshotFiles) {
+        const ready = await prepareScreenshot(file)
+        const isHeic = HEIC_TYPES.includes(file.type.toLowerCase()) || /\.(heic|heif)$/i.test(file.name)
+        if (isHeic && !SCREENSHOT_TYPES.includes(ready.type.toLowerCase())) {
+          setScreenshotError(`"${file.name}" is an iPhone HEIC photo that this browser could not convert. Take a screenshot instead, or save it as JPG.`)
+          return
+        }
+        prepared.push(ready)
+      }
+      const tooLarge = prepared.find((file) => file.size > MAX_SCREENSHOT_BYTES)
+      if (tooLarge) {
+        setScreenshotError(`"${tooLarge.name}" is larger than 5 MB. Crop it or take a smaller screenshot.`)
+        return
+      }
+      if (prepared.reduce((sum, file) => sum + file.size, 0) > MAX_SCREENSHOT_TOTAL_BYTES) {
+        setScreenshotError('These images are too large together. Upload fewer images at a time.')
+        return
+      }
+      const formData = new FormData()
+      prepared.forEach((file) => formData.append('images', file))
+      const result = await extractProductsFromScreenshots(business.id, formData)
+      if (!result.success) {
+        setScreenshotError(result.error || 'Could not read these screenshots. Please try again.')
+        return
+      }
+      const products = result.data.products || []
+      if (!products.length) {
+        setScreenshotError(result.data.detail || 'No products were found in these images. Try clearer screenshots of your catalog or price list.')
+        return
+      }
+      setCatalogPreview(products.map((product) => {
+        const price = product.selling_price === null || product.selling_price === undefined ? null : Number(product.selling_price)
+        return {
+          product_name: product.product_name,
+          category: product.category || '',
+          qty_in_stock: Math.max(0, Math.round(Number(product.qty_in_stock ?? 0))),
+          unit_cost: 0,
+          selling_price: price !== null && Number.isFinite(price) ? Math.max(0, price) : 0,
+          description: product.description || '',
+          price_missing: price === null,
+        }
+      }))
+      setPreviewSource('screenshots')
+      toast.success(result.data.detail || `Found ${products.length} products`)
+    } catch (error) {
+      console.error('[Inventory] Screenshot import failed:', error)
+      setScreenshotError('Could not read these screenshots. Please try again.')
+    } finally {
+      setScreenshotReading(false)
+    }
+  }
+
+  const updatePreviewItem = (index: number, updates: Partial<CatalogPreviewItem>) => {
+    setCatalogPreview((items) => items.map((item, itemIndex) => (itemIndex === index ? { ...item, ...updates } : item)))
+  }
+
+  const removePreviewItem = (index: number) => {
+    setCatalogPreview((items) => items.filter((_, itemIndex) => itemIndex !== index))
   }
 
   const handleCatalogImport = async () => {
@@ -466,12 +595,17 @@ export default function InventoryPage() {
       toast.error('Preview a catalog before importing')
       return
     }
+    const rows = catalogPreview.filter((item) => item.product_name.trim())
+    if (!rows.length) {
+      toast.error('Add a product name to at least one row before importing')
+      return
+    }
     setCatalogImporting(true)
     let created = 0
     let failed = 0
-    for (const item of catalogPreview) {
+    for (const item of rows) {
       const result = await addInventoryItem(business.id, {
-        product_name: item.product_name,
+        product_name: item.product_name.trim(),
         product_code: '',
         category: item.category,
         quantity_in_stock: item.qty_in_stock,
@@ -486,6 +620,9 @@ export default function InventoryPage() {
     setCatalogImporting(false)
     setCatalogPreview([])
     setCatalogText('')
+    setScreenshotFiles([])
+    setScreenshotError('')
+    setPreviewSource(null)
     if (created) {
       toast.success(`Imported ${created} products${failed ? `; ${failed} could not be imported` : ''}`)
       await loadData()
@@ -494,21 +631,6 @@ export default function InventoryPage() {
     }
   }
 
-  const handleMetaSync = async () => {
-    if (!metaCatalogId) {
-      toast.error('Choose a Meta catalog first')
-      return
-    }
-    setMetaSyncing(true)
-    const result = await syncMetaCatalog(business.id, metaCatalogId)
-    setMetaSyncing(false)
-    if (result.success) {
-      toast.success(result.data.detail || 'Catalog synced')
-      await loadData()
-    } else {
-      toast.error(result.error)
-    }
-  }
 
   const metrics = useMemo(() => {
     const totalQuantity = inventory.reduce((sum, item) => sum + Number(item.quantity_in_stock || 0), 0)
@@ -1371,37 +1493,49 @@ export default function InventoryPage() {
         <DialogContent className="max-h-[calc(100dvh-1.5rem)] max-w-2xl overflow-y-auto sm:max-h-[90vh]">
           <DialogHeader>
             <DialogTitle className="font-display text-xl text-ink">Import products</DialogTitle>
-            <DialogDescription>Sync a Meta catalog or preview a CSV or JSON product list.</DialogDescription>
+            <DialogDescription>Upload screenshots of your WhatsApp Business catalog or a price list, or use a CSV or JSON product list. You can review everything before it is added.</DialogDescription>
           </DialogHeader>
 
-          {metaConfigured !== false && (
-            <div className="rounded-xl border border-border bg-bg p-4">
-              <div className="flex items-center gap-2">
-                <RefreshCw className="h-4 w-4 text-blue" />
-                <h3 className="text-sm font-semibold text-ink">WhatsApp Meta catalog</h3>
-              </div>
-              {metaDetail && <p className="mt-2 text-xs leading-5 text-text-secondary">{metaDetail}</p>}
-              {metaCatalogs.length > 0 && (
-                <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-                  <select
-                    value={metaCatalogId}
-                    onChange={(event) => setMetaCatalogId(event.target.value)}
-                    className="dashboard-input h-11 min-w-0 flex-1 px-3 text-sm"
-                  >
-                    <option value="">Choose a catalog</option>
-                    {metaCatalogs.map((catalog) => (
-                      <option key={catalog.id} value={catalog.id}>
-                        {catalog.name}{catalog.product_count ? ` (${catalog.product_count})` : ''}
-                      </option>
-                    ))}
-                  </select>
-                  <Button type="button" onClick={handleMetaSync} disabled={!metaCatalogId || metaSyncing} className="dashboard-primary min-h-11">
-                    {metaSyncing ? 'Syncing...' : 'Sync catalog'}
-                  </Button>
-                </div>
-              )}
+          <div className="rounded-xl border border-border bg-bg p-4">
+            <div className="flex items-center gap-2">
+              <ImagePlus className="h-4 w-4 text-blue" />
+              <h3 className="text-sm font-semibold text-ink">Import from screenshots</h3>
             </div>
-          )}
+            <p className="mt-2 text-xs leading-5 text-text-secondary">
+              Open your catalog in WhatsApp Business and take screenshots, or photograph a price list or notebook. Vendari reads the product names and prices for you.
+            </p>
+            <div className="mt-3">
+              <Label htmlFor="catalog-screenshots">Screenshots or photos (up to {MAX_SCREENSHOTS})</Label>
+              <Input
+                id="catalog-screenshots"
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"
+                multiple
+                onChange={(event) => {
+                  handleScreenshotSelect(event.target.files)
+                  event.target.value = ''
+                }}
+                className="mt-1.5 h-11"
+              />
+            </div>
+            {screenshotFiles.length > 0 && (
+              <p className="mt-2 text-xs text-text-muted">
+                {screenshotFiles.length} image{screenshotFiles.length === 1 ? '' : 's'} selected: {screenshotFiles.map((file) => file.name).join(', ')}
+              </p>
+            )}
+            {screenshotError && (
+              <p role="alert" className="mt-2 text-xs leading-5 text-negative">{screenshotError}</p>
+            )}
+            <LoadingButton
+              type="button"
+              onClick={handleScreenshotRead}
+              disabled={!screenshotFiles.length}
+              loading={screenshotReading}
+              className="dashboard-primary mt-3 min-h-11 w-full sm:w-auto"
+            >
+              Read products from screenshots
+            </LoadingButton>
+          </div>
 
           <div className="mt-4 rounded-xl border border-border p-4">
             <h3 className="text-sm font-semibold text-ink">From a file or pasted data</h3>
@@ -1426,25 +1560,87 @@ export default function InventoryPage() {
               className="dashboard-input mt-1.5 min-h-36 w-full px-3 py-2.5 text-sm"
               placeholder={'product_name,category,qty_in_stock,selling_price,unit_cost,description\nPremium Ankara,Textiles,18,18500,9500,Soft premium fabric'}
             />
-            <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-              <Button type="button" variant="outline" onClick={handleCatalogPreview} className="min-h-11 flex-1">
+            <div className="mt-3">
+              <Button type="button" variant="outline" onClick={handleCatalogPreview} className="min-h-11 w-full sm:w-auto">
                 Preview products
               </Button>
-              <Button type="button" onClick={handleCatalogImport} disabled={!catalogPreview.length || catalogImporting} className="dashboard-primary min-h-11 flex-1">
-                {catalogImporting ? 'Importing...' : `Import ${catalogPreview.length} products`}
-              </Button>
             </div>
-            {catalogPreview.length > 0 && (
-              <div className="mt-4 grid max-h-56 gap-2 overflow-y-auto sm:grid-cols-2">
+          </div>
+
+          {catalogPreview.length > 0 && (
+            <div className="mt-4 rounded-xl border border-border p-4">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-ink">
+                  Review {catalogPreview.length} product{catalogPreview.length === 1 ? '' : 's'}
+                </h3>
+                {previewSource === 'screenshots' && <span className="text-xs text-text-muted">Read from your screenshots</span>}
+              </div>
+              <p className="mt-1 text-xs leading-5 text-text-secondary">Check each row, fix anything that is wrong, and remove products you do not want. Stock is 0 unless it was visible.</p>
+              {catalogPreview.some((item) => item.price_missing) && (
+                <p className="mt-2 text-xs leading-5 text-warning">Some products had no visible price. Enter their prices before importing, or they will be saved with a price of 0.</p>
+              )}
+              <div className="mt-3 grid max-h-80 gap-2 overflow-y-auto">
                 {catalogPreview.map((item, index) => (
-                  <div key={`${item.product_name}-${index}`} className="rounded-lg border border-border bg-bg p-3">
-                    <p className="truncate text-sm font-semibold text-ink">{item.product_name}</p>
-                    <p className="mt-1 text-xs text-text-muted">{item.qty_in_stock} units · {formatMoney(item.selling_price)}</p>
+                  <div key={index} className="rounded-lg border border-border bg-bg p-3">
+                    <div className="flex items-start gap-2">
+                      <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+                        <div>
+                          <Label htmlFor={`preview-name-${index}`} className="text-xs">Product name</Label>
+                          <Input
+                            id={`preview-name-${index}`}
+                            value={item.product_name}
+                            onChange={(event) => updatePreviewItem(index, { product_name: event.target.value })}
+                            className="mt-1 h-10"
+                          />
+                        </div>
+                        <div>
+                          <Label htmlFor={`preview-price-${index}`} className="text-xs">Selling price (₦)</Label>
+                          <Input
+                            id={`preview-price-${index}`}
+                            type="number"
+                            inputMode="decimal"
+                            min="0"
+                            step="0.01"
+                            value={item.price_missing && item.selling_price === 0 ? '' : String(item.selling_price)}
+                            placeholder={item.price_missing ? 'No price seen' : undefined}
+                            onChange={(event) => updatePreviewItem(index, { selling_price: Math.max(0, Number(event.target.value) || 0), price_missing: event.target.value === '' })}
+                            className="mt-1 h-10"
+                          />
+                        </div>
+                        <div>
+                          <Label htmlFor={`preview-qty-${index}`} className="text-xs">In stock</Label>
+                          <Input
+                            id={`preview-qty-${index}`}
+                            type="number"
+                            inputMode="numeric"
+                            min="0"
+                            step="1"
+                            value={String(item.qty_in_stock)}
+                            onChange={(event) => updatePreviewItem(index, { qty_in_stock: Math.max(0, Math.round(Number(event.target.value) || 0)) })}
+                            className="mt-1 h-10"
+                          />
+                        </div>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => removePreviewItem(index)}
+                        aria-label={`Remove ${item.product_name || 'product'}`}
+                        className="mt-5 h-10 w-10 shrink-0 text-text-muted hover:text-negative"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                    {item.description && <p className="mt-2 line-clamp-2 text-xs text-text-muted">{item.description}</p>}
                   </div>
                 ))}
               </div>
-            )}
-          </div>
+              <Button type="button" onClick={handleCatalogImport} disabled={!catalogPreview.length || catalogImporting} className="dashboard-primary mt-3 min-h-11 w-full">
+                {catalogImporting ? 'Importing...' : `Import ${catalogPreview.length} product${catalogPreview.length === 1 ? '' : 's'}`}
+              </Button>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </div>
