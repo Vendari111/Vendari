@@ -117,6 +117,26 @@ class InsightsTests(APITestCase):
 		self.assertFalse(UsageRecord.objects.filter(business=self.business, metric='ai_questions').exists())
 
 	@override_settings(GEMINI_API_KEY='test-key')
+	def test_ask_explains_when_gemini_model_is_unavailable(self):
+		self.business.plan = Plan.objects.create(name='pro', feature_flags={'nl_reporting': True})
+		self.business.trial_ends_at = timezone.now() + timedelta(days=1)
+		self.business.save(update_fields=['plan', 'trial_ends_at'])
+		self.client.force_authenticate(self.user)
+
+		class GeminiModelError(Exception):
+			code = 404
+
+		with patch('ai_insights.views.answer_business_question', side_effect=GeminiModelError()):
+			response = self.client.post(
+				f'/api/businesses/{self.business.pk}/ask/',
+				{'question': 'How much did I sell?'},
+				format='json',
+			)
+
+		self.assertEqual(response.status_code, status.HTTP_502_BAD_GATEWAY)
+		self.assertIn('GEMINI_MODEL', response.data['detail'])
+
+	@override_settings(GEMINI_API_KEY='test-key')
 	@patch('ai_insights.query_service.response_text', return_value='Your sales total was 123.45.')
 	@patch('ai_insights.query_service.generate_content')
 	@patch('ai_insights.query_service.function_calls')

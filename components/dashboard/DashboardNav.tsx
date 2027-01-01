@@ -3,14 +3,34 @@
 import Link from 'next/link'
 import Image from 'next/image'
 import { usePathname } from 'next/navigation'
-import { useState } from 'react'
-import { BarChart3, CreditCard, Gift, HelpCircle, LayoutDashboard, LogOut, MessageCircle, MessageCircleQuestion, MoreHorizontal, Package, Plus, Receipt, Settings, ShoppingCart, Store, Users, WalletCards, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { BarChart3, CreditCard, Gift, HelpCircle, LayoutDashboard, LogOut, MessageCircle, MessageCircleQuestion, MoreHorizontal, Package, PanelLeftClose, PanelLeftOpen, Plus, Receipt, Settings, ShoppingCart, Store, Users, WalletCards, X } from 'lucide-react'
 import { logout } from '@/app/actions/auth'
 
 export function DashboardNav() {
   const pathname = usePathname()
   const [showMore, setShowMore] = useState(false)
   const [showCreate, setShowCreate] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+
+  useEffect(() => {
+    setSidebarCollapsed(window.localStorage.getItem('vendari-dashboard-sidebar-collapsed') === 'true')
+  }, [])
+
+  useEffect(() => {
+    document.documentElement.style.setProperty(
+      '--dashboard-sidebar-width',
+      sidebarCollapsed ? '4.5rem' : '17.25rem',
+    )
+  }, [sidebarCollapsed])
+
+  const toggleSidebar = () => {
+    setSidebarCollapsed((collapsed) => {
+      const nextCollapsed = !collapsed
+      window.localStorage.setItem('vendari-dashboard-sidebar-collapsed', String(nextCollapsed))
+      return nextCollapsed
+    })
+  }
 
   const navItems = [
     { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -47,23 +67,32 @@ export function DashboardNav() {
   ]
 
   return <>
-    <aside className="fixed inset-y-0 left-0 z-40 hidden w-[17.25rem] flex-col bg-ink px-3 py-5 text-white md:flex">
+    <aside className={`fixed inset-y-0 left-0 z-40 hidden flex-col bg-ink py-5 text-white transition-[width] duration-200 md:flex ${sidebarCollapsed ? 'w-[4.5rem] px-2' : 'w-[17.25rem] px-3'}`}>
       <div className="flex h-full flex-col overflow-hidden">
-        <Link href="/dashboard" className="mb-5 flex h-12 items-center rounded-lg px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue">
-          <Image src="/vendari-dark-blue-bg.png" alt="Vendari" width={180} height={180} className="h-12 w-auto object-contain" />
-        </Link>
+        <div className={`mb-5 flex h-12 shrink-0 items-center ${sidebarCollapsed ? 'justify-center' : 'justify-between px-1'}`}>
+          {sidebarCollapsed ? (
+            <button type="button" onClick={toggleSidebar} aria-label="Expand sidebar" title="Expand sidebar" className="flex h-11 w-11 items-center justify-center rounded-lg text-white/60 transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue"><PanelLeftOpen className="h-5 w-5" /></button>
+          ) : (
+            <>
+              <Link href="/dashboard" aria-label="Vendari dashboard" className="flex h-11 w-11 items-center justify-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue">
+                <Image src="/vendari-dark-blue-bg.png" alt="" width={180} height={180} className="h-10 w-10 object-contain" />
+              </Link>
+              <button type="button" onClick={toggleSidebar} aria-label="Collapse sidebar" title="Collapse sidebar" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-white/60 transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue"><PanelLeftClose className="h-5 w-5" /></button>
+            </>
+          )}
+        </div>
         <nav className="flex-1 overflow-y-auto overscroll-contain pb-4 pr-1 [-webkit-overflow-scrolling:touch]" aria-label="Dashboard navigation">
           {groups.map((group) => (
-            <div key={group.label} className="mb-5">
-              <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-white/35">{group.label}</p>
-              <div className="space-y-1">
+            <div key={group.label} className={`mb-5 ${sidebarCollapsed ? 'mb-3' : ''}`}>
+              {!sidebarCollapsed && <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-white/35">{group.label}</p>}
+              <div className={sidebarCollapsed ? 'space-y-1.5' : 'space-y-1'}>
                 {group.items.map(({ href, label, icon: Icon, comingSoon }) => {
                   const active = pathname === href || (href !== '/dashboard' && pathname.startsWith(`${href}/`))
                   return (
-                    <Link key={href} href={href} className={`group flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue ${active ? 'bg-white/[0.09] text-white shadow-[inset_3px_0_0_var(--blue)]' : 'text-white/58 hover:bg-white/[0.055] hover:text-white'}`}>
+                    <Link key={href} href={href} aria-label={label} title={sidebarCollapsed ? label : undefined} className={`group flex min-h-11 items-center rounded-lg py-2 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue ${sidebarCollapsed ? 'justify-center px-0' : 'gap-3 px-3'} ${active ? 'bg-white/[0.09] text-white shadow-[inset_3px_0_0_var(--blue)]' : 'text-white/58 hover:bg-white/[0.055] hover:text-white'}`}>
                       <Icon className={`h-[18px] w-[18px] ${active ? 'text-blue' : 'text-white/40 group-hover:text-blue'}`} />
-                      <span className="flex-1">{label}</span>
-                      {comingSoon && <span className="rounded-full border border-white/10 px-2 py-0.5 text-[9px] font-semibold uppercase text-white/45">Soon</span>}
+                      {!sidebarCollapsed && <span className="flex-1">{label}</span>}
+                      {!sidebarCollapsed && comingSoon && <span className="rounded-full border border-white/10 px-2 py-0.5 text-[9px] font-semibold uppercase text-white/45">Soon</span>}
                     </Link>
                   )
                 })}
@@ -71,7 +100,7 @@ export function DashboardNav() {
             </div>
           ))}
         </nav>
-        <button type="button" onClick={() => logout()} className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-[13px] font-medium text-white/55 hover:bg-negative/10 hover:text-negative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue"><LogOut className="h-4 w-4" /> Log out</button>
+        <button type="button" onClick={() => logout()} aria-label="Log out" title={sidebarCollapsed ? 'Log out' : undefined} className={`flex min-h-11 shrink-0 items-center rounded-lg text-[13px] font-medium text-white/55 hover:bg-negative/10 hover:text-negative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue ${sidebarCollapsed ? 'justify-center px-0' : 'gap-3 px-3'}`}><LogOut className="h-4 w-4" />{!sidebarCollapsed && 'Log out'}</button>
       </div>
     </aside>
 

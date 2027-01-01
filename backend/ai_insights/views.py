@@ -24,6 +24,17 @@ from .gemini import GeminiRateLimitError, generate_content, response_text
 logger = logging.getLogger(__name__)
 
 
+def _gemini_error_detail(error):
+	provider_code = getattr(error, 'code', None) or getattr(error, 'status_code', None)
+	if provider_code in (400, 404):
+		return 'Gemini rejected the configured model. Check the Render GEMINI_MODEL setting and use an available model such as gemini-2.5-flash.'
+	if provider_code in (401, 403):
+		return 'Gemini rejected the API key or project access. Check the key and enabled Generative Language API in Google AI Studio.'
+	if isinstance(provider_code, int) and provider_code >= 500:
+		return 'Gemini is temporarily unavailable. Please try again shortly.'
+	return 'Unable to answer this question right now. Check the API service logs for the Gemini error.'
+
+
 class BusinessInsightsView(APIView):
 	permission_classes = [IsBusinessMember]
 
@@ -81,9 +92,12 @@ class BusinessAskView(APIView):
 			return Response(answer_business_question(business, question))
 		except GeminiRateLimitError:
 			return Response({'detail': 'AI is busy, try again in a moment.'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
-		except Exception:
+		except Exception as error:
 			logger.exception('Unable to answer AI question for business=%s', business.pk)
-			return Response({'detail': 'Unable to answer this question right now.'}, status=status.HTTP_502_BAD_GATEWAY)
+			return Response(
+				{'detail': _gemini_error_detail(error)},
+				status=status.HTTP_502_BAD_GATEWAY,
+			)
 
 
 class VoiceEntryView(APIView):

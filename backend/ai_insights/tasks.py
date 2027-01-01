@@ -1,4 +1,5 @@
 import math
+import logging
 from datetime import timedelta
 from decimal import Decimal
 
@@ -14,6 +15,8 @@ from sales.models import Sale
 
 from .models import AIInsight
 from .gemini import GeminiRateLimitError, generate_content, response_text
+
+logger = logging.getLogger(__name__)
 
 
 def _number(value):
@@ -38,6 +41,7 @@ def _summarize(payload):
     except GeminiRateLimitError:
         return 'The computed figures are available below; Gemini is busy, so try again in a moment for an AI summary.'
     except Exception:
+        logger.exception('Unable to generate Gemini summary for business insight')
         return 'The computed figures are available below; an AI summary could not be generated right now.'
 
 

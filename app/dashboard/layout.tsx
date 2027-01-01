@@ -20,7 +20,7 @@ export default async function DashboardLayout({
   return (
     <div className="min-h-screen bg-bg">
       <DashboardNav />
-      <div className="min-h-screen pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pl-[17.25rem] md:pb-0">
+      <div className="min-h-screen pb-[calc(5.25rem+env(safe-area-inset-bottom))] transition-[padding] duration-200 md:pl-[var(--dashboard-sidebar-width,17.25rem)] md:pb-0">
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-border/80 bg-surface/95 px-4 pt-[env(safe-area-inset-top)] backdrop-blur supports-[backdrop-filter]:bg-surface/90 sm:h-[72px] sm:px-6 lg:px-8">
           <Link href="/dashboard/inventory" className="hidden min-h-10 w-full max-w-[22rem] items-center gap-2 rounded-lg border border-border bg-bg px-3 text-sm text-text-muted transition-colors hover:border-blue/30 hover:bg-surface md:flex">
             <Search className="h-4 w-4" />
