@@ -14,6 +14,7 @@ import { getStorefrontUrl } from '@/lib/storefront'
 type Product = {
   id: string
   product_name: string
+  category?: string
   description: string
   image: string | null
   selling_price: number | string | null
@@ -40,9 +41,9 @@ type DesignStyle = 'midnight' | 'studio' | 'vivid'
 type CardKind = 'product' | 'services'
 
 const DESIGNS: Array<{ id: DesignStyle; name: string; description: string }> = [
-  { id: 'midnight', name: 'Midnight', description: 'Deep navy, bright details' },
-  { id: 'studio', name: 'Studio', description: 'Crisp white, editorial feel' },
-  { id: 'vivid', name: 'Vivid', description: 'Bold color, high energy' },
+  { id: 'midnight', name: 'After dark', description: 'Deep tones, luxe contrast' },
+  { id: 'studio', name: 'Editorial', description: 'Warm paper, crisp type' },
+  { id: 'vivid', name: 'Color story', description: 'Brand color, big energy' },
 ]
 
 const MAX_SERVICES_PER_CARD = 6
@@ -104,95 +105,113 @@ function ShareCard({
   const vivid = design === 'vivid'
   const foreground = dark || vivid ? '#FFFFFF' : '#06122B'
   const secondaryText = dark || vivid ? 'rgba(255,255,255,.76)' : '#596579'
-  const surface = dark ? '#0F1D3D' : vivid ? 'rgba(255,255,255,.96)' : '#FFFFFF'
+  const surface = dark ? '#0F1D3D' : vivid ? 'rgba(255,255,255,.94)' : '#FFFFFF'
   const textOnSurface = vivid ? '#06122B' : foreground
   const background = dark
-    ? 'linear-gradient(145deg, #06122B 0%, #0F1D3D 100%)'
+    ? 'linear-gradient(150deg, #071326 0%, #10294B 56%, #071326 100%)'
     : vivid
-      ? `linear-gradient(145deg, ${primaryColor} 0%, ${accentColor} 100%)`
-      : 'linear-gradient(145deg, #F7F9FC 0%, #EAF0FA 100%)'
+      ? `linear-gradient(150deg, ${primaryColor} 0%, ${accentColor} 100%)`
+      : 'linear-gradient(145deg, #FBF8F1 0%, #F0EDE5 100%)'
+  const kickerColor = dark ? '#D9BB78' : vivid ? '#FFFFFF' : primaryColor
+  const cardBorder = dark || vivid ? 'rgba(255,255,255,.2)' : 'rgba(6,18,43,.14)'
 
   return (
     <article
       ref={cardRef}
       data-share-card
-      className={`relative mx-auto flex w-full max-w-[540px] flex-col overflow-hidden rounded-[28px] p-6 shadow-2xl sm:p-7 ${kind === 'product' ? 'aspect-[4/5]' : 'min-h-[650px]'}`}
+      className={`relative mx-auto flex w-full max-w-[540px] flex-col overflow-hidden rounded-[28px] p-6 shadow-2xl sm:p-7 ${kind === 'product' ? 'aspect-[4/5]' : 'min-h-[760px]'}`}
       style={{ background, color: foreground }}
     >
-      <div className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full opacity-20 blur-3xl" style={{ backgroundColor: accentColor }} />
-      <div className="relative flex items-center gap-3">
-        <StoreLogo logo={logo} name={businessName} dark={dark || vivid} />
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-bold">{businessName}</p>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.2em]" style={{ color: dark || vivid ? '#D8E5FF' : primaryColor }}>MADE FOR YOU</p>
-        </div>
-        <span className="rounded-full px-3 py-1.5 text-[9px] font-bold uppercase tracking-[0.14em]" style={{ backgroundColor: surface, color: textOnSurface }}>
-          {kind === 'product' ? 'New find' : 'Rate card'}
-        </span>
-      </div>
+      <div className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full opacity-20 blur-3xl" style={{ backgroundColor: accentColor }} aria-hidden="true" />
+      {dark && <div className="pointer-events-none absolute -bottom-24 -left-28 h-72 w-72 rounded-full opacity-15 blur-3xl" style={{ backgroundColor: primaryColor }} aria-hidden="true" />}
 
       {kind === 'product' && product ? (
         <>
-          <div className="relative mt-5 flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-[22px] p-3" style={{ backgroundColor: surface }}>
-            <div className="absolute inset-0 opacity-30" style={{ background: `radial-gradient(circle at 50% 40%, ${accentColor}66, transparent 64%)` }} />
-            {product.image
-              ? <img crossOrigin="anonymous" src={product.image} alt={product.product_name} className="relative h-full w-full rounded-[16px] object-cover" />
-              : <div className="relative flex h-full w-full items-center justify-center rounded-[16px] bg-bg"><ImagePlus className="h-16 w-16" style={{ color: primaryColor }} /></div>}
-          </div>
-          <div className="relative mt-5">
-            <p className="text-[10px] font-bold uppercase tracking-[0.22em]" style={{ color: dark || vivid ? '#D8E5FF' : primaryColor }}>THE ONE YOU&apos;VE BEEN LOOKING FOR</p>
-            <h2 className="mt-2 line-clamp-2 font-display text-[28px] font-bold leading-tight">{product.product_name}</h2>
-            {tagline && <p className="mt-2 line-clamp-2 text-xs font-medium" style={{ color: secondaryText }}>{tagline}</p>}
-            {product.description && <p className="mt-2 line-clamp-2 text-xs leading-5" style={{ color: secondaryText }}>{product.description}</p>}
-          </div>
-          <div className="relative mt-4 flex items-end justify-between gap-3 border-t pt-4" style={{ borderColor: dark || vivid ? 'rgba(255,255,255,.18)' : 'rgba(6,18,43,.12)' }}>
-            <div className="min-w-0">
-              <p className="text-[9px] font-semibold uppercase tracking-[0.18em]" style={{ color: secondaryText }}>YOURS FOR</p>
-              <p className="mt-1 truncate font-mono text-xl font-bold tabular-nums">{formatPrice(product.selling_price)}</p>
-              {businessPhone && <p className="mt-1 truncate text-[10px]" style={{ color: secondaryText }}>{businessPhone}</p>}
+          <div className="relative flex items-center gap-3">
+            <StoreLogo logo={logo} name={businessName} dark={dark || vivid} />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-bold">{businessName}</p>
+              <p className="mt-0.5 text-[9px] font-bold uppercase tracking-[0.19em]" style={{ color: kickerColor }}>{product.category?.trim() || 'THE COLLECTION'}</p>
             </div>
-            <QrBlock qrCode={qrCode} label="SCAN TO SHOP" />
+            <span className="shrink-0 text-[9px] font-semibold uppercase tracking-[0.17em]" style={{ color: secondaryText }}>01 / SHOP</span>
+          </div>
+
+          <div className="relative mt-5">
+            <p className="text-[9px] font-bold uppercase tracking-[0.23em]" style={{ color: kickerColor }}>MADE TO BE YOUR NEW FAVORITE</p>
+            <h2 className="mt-2 line-clamp-2 font-display text-[32px] font-bold leading-[0.98] tracking-[-0.035em] sm:text-[38px]">{product.product_name}</h2>
+            {tagline && <p className="mt-2 line-clamp-1 text-xs font-medium" style={{ color: secondaryText }}>{tagline}</p>}
+          </div>
+
+          <div className="relative mt-4 flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-[22px] p-3" style={{ backgroundColor: surface }}>
+            <div className="pointer-events-none absolute inset-0 opacity-35" style={{ background: `radial-gradient(ellipse at 50% 45%, ${accentColor}70, transparent 68%)` }} aria-hidden="true" />
+            <span className="pointer-events-none absolute -right-1 top-2 font-display text-[92px] font-black leading-none opacity-[0.06]" style={{ color: textOnSurface }} aria-hidden="true">V</span>
+            {product.image
+              ? <img crossOrigin="anonymous" src={product.image} alt={product.product_name} className="relative z-10 h-full w-full object-contain drop-shadow-[0_16px_22px_rgba(0,0,0,.2)]" />
+              : <div className="relative z-10 flex h-full w-full items-center justify-center"><ImagePlus className="h-16 w-16" style={{ color: primaryColor }} /></div>}
+            {product.description && <p className="absolute bottom-3 left-3 right-3 z-20 line-clamp-2 rounded-xl px-3 py-2 text-[10px] leading-4 backdrop-blur" style={{ backgroundColor: dark ? 'rgba(7,19,38,.72)' : 'rgba(255,255,255,.78)', color: dark ? '#fff' : '#06122B' }}>{product.description}</p>}
+          </div>
+
+          <div className="relative mt-4 flex items-end justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-[9px] font-bold uppercase tracking-[0.2em]" style={{ color: kickerColor }}>AVAILABLE NOW</p>
+              <p className="mt-1 truncate font-mono text-[26px] font-bold leading-none tracking-tight tabular-nums">{formatPrice(product.selling_price)}</p>
+              {businessPhone && <p className="mt-2 truncate text-[10px] font-medium" style={{ color: secondaryText }}>{businessPhone}</p>}
+            </div>
+            <QrBlock qrCode={qrCode} label="SCAN TO SHOP" compact />
           </div>
         </>
       ) : (
         <>
-          <div className="relative mt-7">
-            <p className="text-[10px] font-bold uppercase tracking-[0.22em]" style={{ color: dark || vivid ? '#D8E5FF' : primaryColor }}>A LITTLE SOMETHING FOR EVERY YOU</p>
-            <h2 className="mt-2 font-display text-3xl font-bold leading-tight">Services &amp; rates</h2>
-            {tagline && <p className="mt-2 max-w-sm text-xs leading-5" style={{ color: secondaryText }}>{tagline}</p>}
+          <div className="relative flex items-center gap-3">
+            <StoreLogo logo={logo} name={businessName} dark={dark || vivid} />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-bold">{businessName}</p>
+              <p className="mt-0.5 text-[9px] font-bold uppercase tracking-[0.19em]" style={{ color: kickerColor }}>SERVICE MENU · {services.length} RATES</p>
+            </div>
+            <span className="shrink-0 rounded-full border px-2.5 py-1 text-[8px] font-bold uppercase tracking-[0.12em]" style={{ borderColor: cardBorder, color: secondaryText }}>RATE CARD</span>
           </div>
-          <div className="relative mt-5 flex-1 space-y-2.5">
-            {services.map((service) => (
-              <div key={service.id} className="flex items-start justify-between gap-3 rounded-2xl px-4 py-3" style={{ backgroundColor: surface }}>
-                <div className="min-w-0">
-                  <p className="line-clamp-1 text-sm font-bold" style={{ color: textOnSurface }}>{service.name}</p>
-                  {service.description && <p className="mt-1 line-clamp-2 text-[10px] leading-4" style={{ color: vivid ? '#596579' : secondaryText }}>{service.description}</p>}
+
+          <div className="relative mt-6">
+            <p className="text-[9px] font-bold uppercase tracking-[0.23em]" style={{ color: kickerColor }}>GOOD WORK. CLEAR PRICING.</p>
+            <h2 className="mt-2 font-display text-[38px] font-bold leading-[0.95] tracking-[-0.04em] sm:text-[44px]">Services<br /><span style={{ color: kickerColor }}> &amp; rates.</span></h2>
+            {tagline && <p className="mt-3 max-w-sm text-xs leading-5" style={{ color: secondaryText }}>{tagline}</p>}
+          </div>
+
+          <div className="relative mt-5 flex-1 border-t" style={{ borderColor: cardBorder }}>
+            {services.map((service, index) => (
+              <div key={service.id} className="flex items-start gap-3 border-b py-3.5" style={{ borderColor: cardBorder }}>
+                <span className="mt-0.5 w-7 shrink-0 font-mono text-[10px] font-semibold tabular-nums" style={{ color: kickerColor }}>{String(index + 1).padStart(2, '0')}</span>
+                <div className="min-w-0 flex-1">
+                  <p className="line-clamp-1 font-display text-[15px] font-bold leading-5">{service.name}</p>
+                  {service.description && <p className="mt-1 line-clamp-2 text-[10px] leading-4" style={{ color: secondaryText }}>{service.description}</p>}
                 </div>
-                <p className="shrink-0 pt-0.5 text-right font-mono text-xs font-bold tabular-nums" style={{ color: vivid ? primaryColor : dark ? '#FFFFFF' : primaryColor }}>{formatPrice(service.price)}</p>
+                <p className="max-w-[42%] shrink-0 rounded-lg px-2.5 py-1.5 text-right font-mono text-[11px] font-bold leading-tight tabular-nums" style={{ backgroundColor: surface, color: textOnSurface }}>{formatPrice(service.price)}</p>
               </div>
             ))}
           </div>
-          <div className="relative mt-4 flex items-center justify-between gap-3 border-t pt-4" style={{ borderColor: dark || vivid ? 'rgba(255,255,255,.18)' : 'rgba(6,18,43,.12)' }}>
+
+          <div className="relative mt-4 flex items-center justify-between gap-3 rounded-2xl p-3.5" style={{ backgroundColor: surface }}>
             <div className="min-w-0">
-              <p className="text-xs font-bold">Let&apos;s make it happen.</p>
-              <p className="mt-1 truncate text-[10px]" style={{ color: secondaryText }}>{businessPhone || storefrontUrl.replace(/^https?:\/\//, '')}</p>
+              <p className="text-[9px] font-bold uppercase tracking-[0.18em]" style={{ color: kickerColor }}>LET&apos;S GET STARTED</p>
+              <p className="mt-1 truncate text-xs font-bold" style={{ color: textOnSurface }}>{businessPhone || businessName}</p>
+              <p className="mt-1 truncate text-[9px]" style={{ color: dark ? secondaryText : '#596579' }}>{storefrontUrl.replace(/^https?:\/\//, '')}</p>
             </div>
             <QrBlock qrCode={qrCode} label="SCAN TO EXPLORE" />
           </div>
         </>
       )}
-      <p className="relative mt-3 truncate text-center text-[9px] font-medium" style={{ color: secondaryText }}>{storefrontUrl.replace(/^https?:\/\//, '')}</p>
+      {kind === 'product' && <p className="relative mt-3 truncate text-center text-[9px] font-medium tracking-wide" style={{ color: secondaryText }}>{storefrontUrl.replace(/^https?:\/\//, '')}</p>}
     </article>
   )
 }
 
-function QrBlock({ qrCode, label }: { qrCode: string; label: string }) {
+function QrBlock({ qrCode, label, compact = false }: { qrCode: string; label: string; compact?: boolean }) {
   return (
-    <div className="flex shrink-0 items-center gap-2 rounded-2xl bg-white p-2">
+    <div className={`flex shrink-0 items-center gap-2 rounded-2xl bg-white ${compact ? 'p-1.5' : 'p-2'}`}>
       {qrCode
-        ? <img src={qrCode} alt="" className="h-[62px] w-[62px]" />
-        : <div className="flex h-[62px] w-[62px] items-center justify-center rounded-lg bg-bg"><QrCode className="h-7 w-7 text-blue" /></div>}
-      <span className="max-w-[62px] text-[8px] font-bold leading-3 tracking-[0.12em] text-ink">{label}</span>
+        ? <img src={qrCode} alt="" className={`${compact ? 'h-[54px] w-[54px]' : 'h-[70px] w-[70px]'}`} />
+        : <div className={`flex items-center justify-center rounded-lg bg-bg ${compact ? 'h-[54px] w-[54px]' : 'h-[70px] w-[70px]'}`}><QrCode className="h-7 w-7 text-blue" /></div>}
+      <span className="max-w-[58px] text-[8px] font-bold leading-3 tracking-[0.12em] text-ink">{label}</span>
     </div>
   )
 }
