@@ -35,6 +35,8 @@ type StorefrontSettings = {
   is_published?: boolean
   primary_color?: string
   accent_color?: string
+  whatsapp_number?: string
+  description?: string
 }
 
 type DesignStyle = 'midnight' | 'studio' | 'vivid'
@@ -64,10 +66,10 @@ function safeFilename(value: string) {
 
 function StoreLogo({ logo, name, dark }: { logo?: string | null; name: string; dark: boolean }) {
   return (
-    <div className={`flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl ${dark ? 'bg-white' : 'bg-ink/5'}`}>
+    <div className={`flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full ${dark ? 'bg-blue' : 'bg-[#243B32]'}`}>
       {logo
         ? <img crossOrigin="anonymous" src={logo} alt="" className="h-full w-full object-cover" />
-        : <span className="font-display text-xl font-bold" style={{ color: dark ? '#06122B' : '#4683EC' }}>{name.slice(0, 1).toUpperCase()}</span>}
+        : <span className="font-serif text-sm font-bold text-white">{name.slice(0, 1).toUpperCase()}</span>}
     </div>
   )
 }
@@ -77,6 +79,8 @@ function ShareCard({
   kind,
   businessName,
   businessPhone,
+  storeHandle,
+  storeDescription,
   logo,
   product,
   services,
@@ -91,6 +95,8 @@ function ShareCard({
   kind: CardKind
   businessName: string
   businessPhone: string
+  storeHandle: string
+  storeDescription: string
   logo?: string | null
   product: Product | null
   services: ServiceRecord[]
@@ -101,117 +107,110 @@ function ShareCard({
   design: DesignStyle
   tagline: string
 }) {
-  const dark = design === 'midnight'
+  const productCard = kind === 'product'
+  const dark = !productCard || design === 'midnight'
   const vivid = design === 'vivid'
-  const foreground = dark || vivid ? '#FFFFFF' : '#06122B'
-  const secondaryText = dark || vivid ? 'rgba(255,255,255,.76)' : '#596579'
-  const surface = dark ? '#0F1D3D' : vivid ? 'rgba(255,255,255,.94)' : '#FFFFFF'
-  const textOnSurface = vivid ? '#06122B' : foreground
+  const foreground = dark || vivid ? '#FFFFFF' : '#263A30'
+  const secondaryText = dark || vivid ? 'rgba(255,255,255,.76)' : '#5C574D'
+  const surface = dark ? '#102343' : vivid ? 'rgba(255,255,255,.94)' : '#E0CFB6'
   const background = dark
-    ? 'linear-gradient(150deg, #071326 0%, #10294B 56%, #071326 100%)'
+    ? 'linear-gradient(150deg, #06132E 0%, #0A1936 100%)'
     : vivid
       ? `linear-gradient(150deg, ${primaryColor} 0%, ${accentColor} 100%)`
-      : 'linear-gradient(145deg, #FBF8F1 0%, #F0EDE5 100%)'
-  const kickerColor = dark ? '#D9BB78' : vivid ? '#FFFFFF' : primaryColor
-  const cardBorder = dark || vivid ? 'rgba(255,255,255,.2)' : 'rgba(6,18,43,.14)'
+      : 'linear-gradient(145deg, #F5EDDF 0%, #F1E7D7 100%)'
+  const kickerColor = dark ? vivid ? accentColor : '#B8C6DA' : vivid ? '#FFFFFF' : '#5C574D'
+  const cardBorder = dark ? 'rgba(255,255,255,.16)' : 'rgba(38,58,48,.18)'
+  const contactLine = businessPhone ? `WhatsApp / call: ${businessPhone}` : storefrontUrl.replace(/^https?:\/\//, '')
 
   return (
     <article
       ref={cardRef}
       data-share-card
-      className={`relative mx-auto flex w-full max-w-[540px] flex-col overflow-hidden rounded-[28px] p-6 shadow-2xl sm:p-7 ${kind === 'product' ? 'aspect-[4/5]' : 'min-h-[760px]'}`}
+      className="relative mx-auto flex aspect-[4/5] w-full max-w-[540px] flex-col overflow-hidden p-6 shadow-2xl sm:p-7"
       style={{ background, color: foreground }}
     >
-      <div className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full opacity-20 blur-3xl" style={{ backgroundColor: accentColor }} aria-hidden="true" />
-      {dark && <div className="pointer-events-none absolute -bottom-24 -left-28 h-72 w-72 rounded-full opacity-15 blur-3xl" style={{ backgroundColor: primaryColor }} aria-hidden="true" />}
+      {!productCard && <div className="pointer-events-none absolute -right-24 -top-28 h-72 w-72 rounded-full opacity-[0.08] blur-3xl" style={{ backgroundColor: accentColor }} aria-hidden="true" />}
 
-      {kind === 'product' && product ? (
+      {productCard && product ? (
         <>
-          <div className="relative flex items-center gap-3">
-            <StoreLogo logo={logo} name={businessName} dark={dark || vivid} />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-bold">{businessName}</p>
-              <p className="mt-0.5 text-[9px] font-bold uppercase tracking-[0.19em]" style={{ color: kickerColor }}>{product.category?.trim() || 'THE COLLECTION'}</p>
-            </div>
-            <span className="shrink-0 text-[9px] font-semibold uppercase tracking-[0.17em]" style={{ color: secondaryText }}>01 / SHOP</span>
+          <div className="relative flex items-center gap-2.5 border-b pb-3" style={{ borderColor: cardBorder }}>
+            <StoreLogo logo={logo} name={businessName} dark={dark} />
+            <p className="min-w-0 flex-1 truncate text-sm font-bold">{businessName}</p>
+            <p className="max-w-[42%] truncate text-right text-[10px] font-medium" style={{ color: secondaryText }}>{storeHandle}</p>
           </div>
 
-          <div className="relative mt-5">
-            <p className="text-[9px] font-bold uppercase tracking-[0.23em]" style={{ color: kickerColor }}>MADE TO BE YOUR NEW FAVORITE</p>
-            <h2 className="mt-2 line-clamp-2 font-display text-[32px] font-bold leading-[0.98] tracking-[-0.035em] sm:text-[38px]">{product.product_name}</h2>
-            {tagline && <p className="mt-2 line-clamp-1 text-xs font-medium" style={{ color: secondaryText }}>{tagline}</p>}
-          </div>
-
-          <div className="relative mt-4 flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-[22px] p-3" style={{ backgroundColor: surface }}>
-            <div className="pointer-events-none absolute inset-0 opacity-35" style={{ background: `radial-gradient(ellipse at 50% 45%, ${accentColor}70, transparent 68%)` }} aria-hidden="true" />
-            <span className="pointer-events-none absolute -right-1 top-2 font-display text-[92px] font-black leading-none opacity-[0.06]" style={{ color: textOnSurface }} aria-hidden="true">V</span>
+          <div className="relative mt-3 flex min-h-0 flex-[1.05] items-center justify-center overflow-hidden rounded-[14px] p-3" style={{ backgroundColor: surface }}>
+            <div className="pointer-events-none absolute inset-y-3 left-1/2 w-[64%] -translate-x-1/2 rounded-t-full opacity-55" style={{ background: 'linear-gradient(180deg, rgba(255,255,255,.7), rgba(255,255,255,.1))' }} aria-hidden="true" />
+            <div className="pointer-events-none absolute bottom-3 left-1/4 right-1/4 h-4 rounded-[50%] bg-[#4C4030]/15 blur-sm" aria-hidden="true" />
             {product.image
               ? <img crossOrigin="anonymous" src={product.image} alt={product.product_name} className="relative z-10 h-full w-full object-contain drop-shadow-[0_16px_22px_rgba(0,0,0,.2)]" />
               : <div className="relative z-10 flex h-full w-full items-center justify-center"><ImagePlus className="h-16 w-16" style={{ color: primaryColor }} /></div>}
-            {product.description && <p className="absolute bottom-3 left-3 right-3 z-20 line-clamp-2 rounded-xl px-3 py-2 text-[10px] leading-4 backdrop-blur" style={{ backgroundColor: dark ? 'rgba(7,19,38,.72)' : 'rgba(255,255,255,.78)', color: dark ? '#fff' : '#06122B' }}>{product.description}</p>}
           </div>
 
-          <div className="relative mt-4 flex items-end justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <p className="text-[9px] font-bold uppercase tracking-[0.2em]" style={{ color: kickerColor }}>AVAILABLE NOW</p>
-              <p className="mt-1 truncate font-mono text-[26px] font-bold leading-none tracking-tight tabular-nums">{formatPrice(product.selling_price)}</p>
-              {businessPhone && <p className="mt-2 truncate text-[10px] font-medium" style={{ color: secondaryText }}>{businessPhone}</p>}
+          <div className="relative mt-3">
+            <p className="text-[9px] font-bold uppercase tracking-[0.18em]" style={{ color: kickerColor }}>{product.category?.trim() || 'NEW IN STORE'}</p>
+            <h2 className="mt-1 line-clamp-2 font-serif text-[32px] font-bold leading-[1.02] tracking-[-0.035em] sm:text-[38px]">{product.product_name}</h2>
+          </div>
+
+          <div className="relative mt-auto flex items-center justify-between gap-3 border-b pb-2.5 pt-3" style={{ borderColor: cardBorder }}>
+            <div className="min-w-0">
+              <p className="line-clamp-2 text-xs font-medium leading-5" style={{ color: secondaryText }}>{tagline || product.description || 'Made with care, ready for you.'}</p>
             </div>
-            <QrBlock qrCode={qrCode} label="SCAN TO SHOP" compact />
+            <p className="shrink-0 rounded-full bg-[#243B32] px-4 py-2.5 font-mono text-lg font-bold tabular-nums text-[#F5EDDF]">{formatPrice(product.selling_price)}</p>
+          </div>
+
+          <div className="relative mt-2.5 flex items-end justify-between gap-3">
+            <div className="min-w-0 pb-1">
+              <p className="truncate text-[10px] font-bold">{contactLine}</p>
+              <p className="mt-1 font-serif text-[10px] italic" style={{ color: secondaryText }}>Scan to order</p>
+            </div>
+            <QrBlock qrCode={qrCode} />
           </div>
         </>
       ) : (
         <>
-          <div className="relative flex items-center gap-3">
-            <StoreLogo logo={logo} name={businessName} dark={dark || vivid} />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-bold">{businessName}</p>
-              <p className="mt-0.5 text-[9px] font-bold uppercase tracking-[0.19em]" style={{ color: kickerColor }}>SERVICE MENU · {services.length} RATES</p>
-            </div>
-            <span className="shrink-0 rounded-full border px-2.5 py-1 text-[8px] font-bold uppercase tracking-[0.12em]" style={{ borderColor: cardBorder, color: secondaryText }}>RATE CARD</span>
+          <div className="relative flex items-center gap-2.5 border-b pb-3" style={{ borderColor: cardBorder }}>
+            <StoreLogo logo={logo} name={businessName} dark />
+            <p className="min-w-0 flex-1 truncate text-sm font-bold">{businessName}</p>
+            <p className="max-w-[42%] truncate text-right text-[10px] font-medium" style={{ color: secondaryText }}>{storeHandle}</p>
           </div>
 
-          <div className="relative mt-6">
-            <p className="text-[9px] font-bold uppercase tracking-[0.23em]" style={{ color: kickerColor }}>GOOD WORK. CLEAR PRICING.</p>
-            <h2 className="mt-2 font-display text-[38px] font-bold leading-[0.95] tracking-[-0.04em] sm:text-[44px]">Services<br /><span style={{ color: kickerColor }}> &amp; rates.</span></h2>
-            {tagline && <p className="mt-3 max-w-sm text-xs leading-5" style={{ color: secondaryText }}>{tagline}</p>}
+          <div className="relative mt-3">
+            <p className="text-[11px] leading-5" style={{ color: secondaryText }}>{tagline || storeDescription || 'A clear look at what we offer'}</p>
+            <h2 className="mt-1 font-serif text-[44px] font-bold leading-[0.96] tracking-[-0.035em] sm:text-[52px]">Our price list</h2>
           </div>
 
-          <div className="relative mt-5 flex-1 border-t" style={{ borderColor: cardBorder }}>
+          <div className="relative mt-4 flex-1 overflow-hidden rounded-xl px-3" style={{ backgroundColor: surface }}>
             {services.map((service, index) => (
-              <div key={service.id} className="flex items-start gap-3 border-b py-3.5" style={{ borderColor: cardBorder }}>
-                <span className="mt-0.5 w-7 shrink-0 font-mono text-[10px] font-semibold tabular-nums" style={{ color: kickerColor }}>{String(index + 1).padStart(2, '0')}</span>
+              <div key={service.id} className={`flex items-center gap-3 border-b py-3 ${index === services.length - 1 ? 'border-b-0' : ''}`} style={{ borderColor: cardBorder }}>
+                <span className="w-5 shrink-0 font-mono text-[10px] font-medium tabular-nums" style={{ color: secondaryText }}>{String(index + 1).padStart(2, '0')}</span>
                 <div className="min-w-0 flex-1">
-                  <p className="line-clamp-1 font-display text-[15px] font-bold leading-5">{service.name}</p>
-                  {service.description && <p className="mt-1 line-clamp-2 text-[10px] leading-4" style={{ color: secondaryText }}>{service.description}</p>}
+                  <p className="line-clamp-1 text-sm font-semibold leading-5">{service.name}</p>
                 </div>
-                <p className="max-w-[42%] shrink-0 rounded-lg px-2.5 py-1.5 text-right font-mono text-[11px] font-bold leading-tight tabular-nums" style={{ backgroundColor: surface, color: textOnSurface }}>{formatPrice(service.price)}</p>
+                <p className="max-w-[38%] shrink-0 text-right font-mono text-xs font-bold leading-5 tabular-nums">{formatPrice(service.price)}</p>
               </div>
             ))}
           </div>
 
-          <div className="relative mt-4 flex items-center justify-between gap-3 rounded-2xl p-3.5" style={{ backgroundColor: surface }}>
-            <div className="min-w-0">
-              <p className="text-[9px] font-bold uppercase tracking-[0.18em]" style={{ color: kickerColor }}>LET&apos;S GET STARTED</p>
-              <p className="mt-1 truncate text-xs font-bold" style={{ color: textOnSurface }}>{businessPhone || businessName}</p>
-              <p className="mt-1 truncate text-[9px]" style={{ color: dark ? secondaryText : '#596579' }}>{storefrontUrl.replace(/^https?:\/\//, '')}</p>
+          <div className="relative mt-3 flex items-end justify-between gap-3 border-t pt-2.5" style={{ borderColor: cardBorder }}>
+            <div className="min-w-0 pb-1">
+              <p className="truncate text-[10px] font-bold">{contactLine}</p>
+              <p className="mt-1 font-serif text-[10px] italic" style={{ color: secondaryText }}>Scan to order</p>
             </div>
-            <QrBlock qrCode={qrCode} label="SCAN TO EXPLORE" />
+            <QrBlock qrCode={qrCode} />
           </div>
         </>
       )}
-      {kind === 'product' && <p className="relative mt-3 truncate text-center text-[9px] font-medium tracking-wide" style={{ color: secondaryText }}>{storefrontUrl.replace(/^https?:\/\//, '')}</p>}
     </article>
   )
 }
 
-function QrBlock({ qrCode, label, compact = false }: { qrCode: string; label: string; compact?: boolean }) {
+function QrBlock({ qrCode }: { qrCode: string }) {
   return (
-    <div className={`flex shrink-0 items-center gap-2 rounded-2xl bg-white ${compact ? 'p-1.5' : 'p-2'}`}>
+    <div className="flex h-[76px] w-[76px] shrink-0 items-center justify-center rounded-xl bg-white p-2">
       {qrCode
-        ? <img src={qrCode} alt="" className={`${compact ? 'h-[54px] w-[54px]' : 'h-[70px] w-[70px]'}`} />
-        : <div className={`flex items-center justify-center rounded-lg bg-bg ${compact ? 'h-[54px] w-[54px]' : 'h-[70px] w-[70px]'}`}><QrCode className="h-7 w-7 text-blue" /></div>}
-      <span className="max-w-[58px] text-[8px] font-bold leading-3 tracking-[0.12em] text-ink">{label}</span>
+        ? <img src={qrCode} alt="" className="h-full w-full" />
+        : <div className="flex h-full w-full items-center justify-center rounded-lg bg-bg"><QrCode className="h-7 w-7 text-blue" /></div>}
     </div>
   )
 }
@@ -225,7 +224,7 @@ export default function StorefrontGraphicsPage() {
   const [selectedProductId, setSelectedProductId] = useState('')
   const [selectedServiceIds, setSelectedServiceIds] = useState<number[]>([])
   const [kind, setKind] = useState<CardKind>('product')
-  const [design, setDesign] = useState<DesignStyle>('midnight')
+  const [design, setDesign] = useState<DesignStyle>('studio')
   const [accentColor, setAccentColor] = useState('#4683EC')
   const [tagline, setTagline] = useState('')
   const [qrCode, setQrCode] = useState('')
@@ -278,7 +277,8 @@ export default function StorefrontGraphicsPage() {
   }, [])
 
   const businessName = business?.name?.trim() || 'Your business'
-  const phone = business?.phone?.trim() || business?.business_phone?.trim() || ''
+  const phone = settings?.whatsapp_number?.trim() || business?.phone?.trim() || business?.business_phone?.trim() || ''
+  const storeHandle = settings?.slug ? `@${settings.slug}` : ''
   const storefrontUrl = settings?.slug ? getStorefrontUrl(settings.slug, true) : ''
   const primaryColor = safeColor(settings?.primary_color, '#4683EC')
   const selectedProduct = products.find((product) => String(product.id) === selectedProductId) || null
@@ -375,6 +375,8 @@ export default function StorefrontGraphicsPage() {
   const currentCard = useMemo(() => ({
     businessName,
     businessPhone: phone,
+    storeHandle,
+    storeDescription: settings?.description?.trim() || '',
     logo: business?.logo,
     product: selectedProduct,
     services: selectedServices,
@@ -384,7 +386,7 @@ export default function StorefrontGraphicsPage() {
     accentColor: safeColor(accentColor, primaryColor),
     design,
     tagline: tagline.trim(),
-  }), [businessName, phone, business?.logo, selectedProduct, selectedServices, storefrontUrl, qrCode, primaryColor, accentColor, design, tagline])
+  }), [businessName, phone, storeHandle, settings?.description, business?.logo, selectedProduct, selectedServices, storefrontUrl, qrCode, primaryColor, accentColor, design, tagline])
 
   if (loading) return <main className="dashboard-page"><div className="mx-auto max-w-6xl animate-pulse rounded-2xl border border-border bg-surface p-8 text-sm text-text-muted">Preparing your graphics studio…</div></main>
 
@@ -439,8 +441,9 @@ export default function StorefrontGraphicsPage() {
 
             <div>
               <div className="flex items-center gap-2"><Palette className="h-4 w-4 text-blue" /><p className="text-sm font-semibold text-ink">Make it yours</p></div>
+              {kind === 'services' && <p className="mt-1 text-xs leading-5 text-text-muted">Rate cards keep the sample&apos;s dark, high-contrast price-list style.</p>}
               <div className="mt-3 grid grid-cols-3 gap-2">
-                {DESIGNS.map((option) => <button key={option.id} type="button" onClick={() => setDesign(option.id)} aria-pressed={design === option.id} className={`rounded-xl border p-2 text-left transition ${design === option.id ? 'border-blue ring-2 ring-blue/15' : 'border-border hover:border-blue/30'}`}><span className={`block h-10 rounded-lg ${option.id === 'midnight' ? 'bg-gradient-to-br from-[#06122B] to-[#25456F]' : option.id === 'studio' ? 'border border-border bg-gradient-to-br from-white to-[#EAF0FA]' : 'bg-gradient-to-br from-[#4683EC] to-[#4954F1]'}`} /><span className="mt-2 block text-xs font-semibold text-ink">{option.name}</span><span className="mt-0.5 block text-[10px] leading-4 text-text-muted">{option.description}</span></button>)}
+                {DESIGNS.map((option) => <button key={option.id} type="button" onClick={() => setDesign(option.id)} aria-pressed={design === option.id} className={`rounded-xl border p-2 text-left transition ${design === option.id ? 'border-blue ring-2 ring-blue/15' : 'border-border hover:border-blue/30'}`}><span className={`block h-10 rounded-lg ${option.id === 'midnight' ? 'bg-gradient-to-br from-[#06122B] to-[#25456F]' : option.id === 'studio' ? 'border border-[#D7C7AD] bg-gradient-to-br from-[#F5EDDF] to-[#E0CFB6]' : 'bg-gradient-to-br from-[#4683EC] to-[#4954F1]'}`} /><span className="mt-2 block text-xs font-semibold text-ink">{option.name}</span><span className="mt-0.5 block text-[10px] leading-4 text-text-muted">{option.description}</span></button>)}
               </div>
               <label htmlFor="graphic-accent" className="mt-3 flex min-h-12 items-center gap-3 rounded-xl border border-border bg-bg p-2.5"><input id="graphic-accent" type="color" value={safeColor(accentColor, primaryColor)} onChange={(event) => setAccentColor(event.target.value)} className="h-8 w-10 cursor-pointer rounded border-0 bg-transparent p-0" /><span className="text-xs font-medium text-text-secondary">Accent color</span><span className="ml-auto font-mono text-xs uppercase text-text-muted">{safeColor(accentColor, primaryColor)}</span></label>
             </div>
@@ -460,7 +463,7 @@ export default function StorefrontGraphicsPage() {
             ) : (
               <div className="overflow-x-auto rounded-xl bg-ink/[0.04] p-2 sm:p-4">
                 <div className="min-w-[340px]">
-                  {qrError ? <p role="alert" className="p-8 text-center text-sm text-negative">{qrError}</p> : !qrCode ? <div className={`mx-auto w-full max-w-[540px] animate-pulse rounded-[28px] bg-surface ${kind === 'product' ? 'aspect-[4/5]' : 'min-h-[650px]'}`} /> : (
+                  {qrError ? <p role="alert" className="p-8 text-center text-sm text-negative">{qrError}</p> : !qrCode ? <div className="mx-auto aspect-[4/5] w-full max-w-[540px] animate-pulse rounded-[28px] bg-surface" /> : (
                     <ShareCard cardRef={cardRef} {...currentCard} kind={kind} />
                   )}
                 </div>
