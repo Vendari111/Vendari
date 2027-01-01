@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
 import {
   AlertCircle,
@@ -19,15 +20,6 @@ import {
   ShoppingCart,
   X,
 } from 'lucide-react'
-import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
 import { toast } from 'sonner'
 import { addSale, generateSaleReceipt, getBusiness, getCustomers, getInventory, getSales, updateSaleStatus } from '@/app/actions/business'
 import { Button } from '@/components/ui/button'
@@ -92,7 +84,10 @@ const statusStyles: Record<SaleStatus, string> = {
   cancelled: 'bg-negative/10 text-negative',
 }
 const money = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 })
-const compactMoney = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', notation: 'compact', maximumFractionDigits: 1 })
+const SalesTrendChart = dynamic(
+  () => import('@/components/dashboard/SalesTrendChart').then((module) => module.SalesTrendChart),
+  { ssr: false, loading: () => <Skeleton className="h-full w-full" /> },
+)
 
 function localIsoDate(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
@@ -699,14 +694,7 @@ export default function SalesPage() {
           {range === 'custom' && <div className="mt-3 grid grid-cols-2 gap-2 sm:max-w-sm"><label className="sr-only" htmlFor="sales-start-date">Start date</label><input id="sales-start-date" type="date" value={customStart} max={customEnd || todayDate()} onChange={(event) => setCustomStart(event.target.value)} className="dashboard-input min-w-0 px-2 text-xs" /><label className="sr-only" htmlFor="sales-end-date">End date</label><input id="sales-end-date" type="date" value={customEnd} min={customStart} max={todayDate()} onChange={(event) => setCustomEnd(event.target.value)} className="dashboard-input min-w-0 px-2 text-xs" /></div>}
           <div className="mt-4 flex items-baseline gap-2"><p className="font-mono text-xl font-semibold tracking-tight text-ink tabular-nums">{money.format(totalSales)}</p><span className="text-xs text-text-muted">gross sales</span></div>
           <div className="mt-2 h-[190px] w-full min-w-0 sm:h-[230px]">
-            {sales.length ? <ResponsiveContainer width="100%" height="100%"><AreaChart data={dailySales} margin={{ top: 8, right: 4, bottom: 0, left: -18 }}>
-              <defs><linearGradient id="sales-page-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#4683EC" stopOpacity={0.2} /><stop offset="100%" stopColor="#4683EC" stopOpacity={0.015} /></linearGradient></defs>
-              <CartesianGrid stroke="#E3E8F1" strokeDasharray="3 5" vertical={false} />
-              <XAxis dataKey="date" axisLine={false} tickLine={false} minTickGap={16} tick={{ fill: '#8792A2', fontSize: 10 }} />
-              <YAxis axisLine={false} tickLine={false} width={56} tick={{ fill: '#8792A2', fontSize: 10 }} tickFormatter={(value: number) => compactMoney.format(value)} />
-              <Tooltip contentStyle={{ border: '1px solid #E3E8F1', borderRadius: 12, boxShadow: '0 8px 28px rgb(6 18 43 / 10%)', fontSize: 12 }} formatter={(value) => [money.format(Number(value || 0)), 'Sales']} />
-              <Area type="monotone" dataKey="amount" stroke="#4683EC" strokeWidth={2.5} fill="url(#sales-page-fill)" activeDot={{ r: 4, strokeWidth: 0 }} />
-            </AreaChart></ResponsiveContainer> : <div className="flex h-full flex-col items-center justify-center rounded-xl bg-bg text-center"><ShoppingBag className="h-6 w-6 text-text-muted" /><p className="mt-2 text-sm font-medium text-ink">No sales in this period</p><p className="mt-1 text-xs text-text-muted">Recorded sales will appear here.</p></div>}
+            {sales.length ? <SalesTrendChart data={dailySales.map(({ date, amount }) => ({ label: date, amount }))} tickInterval={Math.max(0, Math.floor(dailySales.length / 7) - 1)} /> : <div className="flex h-full flex-col items-center justify-center rounded-xl bg-bg text-center"><ShoppingBag className="h-6 w-6 text-text-muted" /><p className="mt-2 text-sm font-medium text-ink">No sales in this period</p><p className="mt-1 text-xs text-text-muted">Recorded sales will appear here.</p></div>}
           </div>
         </Panel>
 

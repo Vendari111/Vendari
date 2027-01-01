@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import QRCode from 'qrcode'
-import html2canvas from 'html2canvas'
 import { AlertCircle, Download, ExternalLink, ImagePlus, Palette, QrCode, Scissors, ShoppingBag, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -318,6 +317,7 @@ export default function StorefrontGraphicsPage() {
         })
       }))
       if ('fonts' in document) await document.fonts.ready
+      const { default: html2canvas } = await import('html2canvas')
       const canvas = await html2canvas(cardRef.current, {
         backgroundColor: null,
         scale: Math.max(2, Math.min(window.devicePixelRatio || 2, 3)),

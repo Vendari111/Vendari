@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import {
   AlertTriangle,
@@ -26,15 +27,6 @@ import {
   Wallet,
 } from 'lucide-react'
 import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
-import {
   getBusiness,
   getCustomers,
   getExpenses,
@@ -48,6 +40,11 @@ import { getSubscription } from '@/app/actions/payment'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getStorefrontUrl } from '@/lib/storefront'
 import { toast } from 'sonner'
+
+const SalesTrendChart = dynamic(
+  () => import('@/components/dashboard/SalesTrendChart').then((module) => module.SalesTrendChart),
+  { ssr: false, loading: () => <Skeleton className="h-full w-full" /> },
+)
 
 type DateRange = '7d' | '30d' | '90d' | 'custom'
 type Business = { id: string; business_name: string; name?: string }
@@ -548,7 +545,7 @@ export default function DashboardPage() {
     }
   }
 
-  if (businessLoading || (business && loading && !data)) return <OverviewSkeleton />
+  if (businessLoading) return <OverviewSkeleton />
 
   if (businessError || !business) {
     return (
@@ -645,25 +642,7 @@ export default function DashboardPage() {
                 <p className="mt-1 text-xs text-text-secondary">Record a sale to see your trend.</p>
               </div>
             ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={groupedSales} margin={{ top: 8, right: 4, bottom: 0, left: -18 }}>
-                  <defs>
-                    <linearGradient id="dashboard-sales-fill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#4683EC" stopOpacity={0.2} />
-                      <stop offset="100%" stopColor="#4683EC" stopOpacity={0.015} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid stroke="#E3E8F1" strokeDasharray="3 5" vertical={false} />
-                  <XAxis dataKey="label" axisLine={false} tickLine={false} interval={chartTickInterval} minTickGap={14} tick={{ fill: '#8792A2', fontSize: 10 }} />
-                  <YAxis axisLine={false} tickLine={false} width={56} tick={{ fill: '#8792A2', fontSize: 10 }} tickFormatter={(value: number) => compactCurrency.format(value)} />
-                  <Tooltip
-                    contentStyle={{ border: '1px solid #E3E8F1', borderRadius: 12, boxShadow: '0 8px 28px rgb(6 18 43 / 10%)', fontSize: 12 }}
-                    labelStyle={{ color: '#4B5768', marginBottom: 4 }}
-                    formatter={(value) => [currency.format(number(value as number)), 'Sales']}
-                  />
-                  <Area type="monotone" dataKey="amount" stroke="#4683EC" strokeWidth={2.5} fill="url(#dashboard-sales-fill)" activeDot={{ r: 4, strokeWidth: 0 }} />
-                </AreaChart>
-              </ResponsiveContainer>
+              <SalesTrendChart data={groupedSales} tickInterval={chartTickInterval} />
             )}
           </div>
         </Panel>
@@ -672,16 +651,16 @@ export default function DashboardPage() {
           <PanelHeading icon={Wallet} title="Profit & expenses" subtitle={`Based on recorded activity · ${rangeTitle.toLowerCase()}`} />
           <div className="mt-5 rounded-xl bg-bg p-4">
             <div className="flex items-start justify-between gap-3">
-              <div><p className="text-xs font-medium text-text-secondary">Profit · sales less expenses</p><p className="mt-1 font-mono text-xl font-semibold tracking-tight text-ink tabular-nums">{sales === null || expenses === null ? 'Unavailable' : currency.format(currentProfit)}</p></div>
+              <div><p className="text-xs font-medium text-text-secondary">Profit · sales less expenses</p>{loading && !data ? <Skeleton className="mt-2 h-7 w-36" /> : <p className="mt-1 font-mono text-xl font-semibold tracking-tight text-ink tabular-nums">{sales === null || expenses === null ? 'Unavailable' : currency.format(currentProfit)}</p>}</div>
               <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${currentProfit >= 0 ? 'bg-positive/10 text-positive' : 'bg-negative/10 text-negative'}`}>{currentProfit >= 0 ? <ArrowUpRight className="h-4 w-4" /> : <ArrowDownRight className="h-4 w-4" />}</span>
             </div>
             <div className="mt-4 space-y-3">
               <div>
-                <div className="mb-1.5 flex justify-between gap-2 text-xs"><span className="text-text-secondary">Sales</span><span className="font-mono font-medium text-ink">{sales ? compactCurrency.format(currentSalesTotal) : 'Unavailable'}</span></div>
+                <div className="mb-1.5 flex justify-between gap-2 text-xs"><span className="text-text-secondary">Sales</span>{loading && !data ? <Skeleton className="h-4 w-20" /> : <span className="font-mono font-medium text-ink">{sales ? compactCurrency.format(currentSalesTotal) : 'Unavailable'}</span>}</div>
                 <div className="h-1.5 overflow-hidden rounded-full bg-border"><div className="h-full rounded-full bg-blue" style={{ width: `${currentSalesTotal > 0 ? 100 : 0}%` }} /></div>
               </div>
               <div>
-                <div className="mb-1.5 flex justify-between gap-2 text-xs"><span className="text-text-secondary">Expenses</span><span className="font-mono font-medium text-ink">{expenses ? compactCurrency.format(currentExpenseTotal) : 'Unavailable'}</span></div>
+                <div className="mb-1.5 flex justify-between gap-2 text-xs"><span className="text-text-secondary">Expenses</span>{loading && !data ? <Skeleton className="h-4 w-20" /> : <span className="font-mono font-medium text-ink">{expenses ? compactCurrency.format(currentExpenseTotal) : 'Unavailable'}</span>}</div>
                 <div className="h-1.5 overflow-hidden rounded-full bg-border"><div className="h-full rounded-full bg-warning" style={{ width: `${currentSalesTotal > 0 ? Math.min((currentExpenseTotal / currentSalesTotal) * 100, 100) : currentExpenseTotal > 0 ? 100 : 0}%` }} /></div>
               </div>
             </div>
@@ -691,7 +670,7 @@ export default function DashboardPage() {
               <p className="text-xs font-semibold text-ink">Largest expense categories</p>
               <Link href="/dashboard/expenses" className="text-xs font-semibold text-blue">Expense history</Link>
             </div>
-            {expenses === null ? <p className="py-3 text-xs text-text-secondary">Expense details are unavailable.</p> : expenseGroups.length ? (
+            {loading && !data ? <div className="space-y-3 py-2"><Skeleton className="h-4 w-full" /><Skeleton className="h-4 w-4/5" /><Skeleton className="h-4 w-3/5" /></div> : expenses === null ? <p className="py-3 text-xs text-text-secondary">Expense details are unavailable.</p> : expenseGroups.length ? (
               <div className="space-y-3">
                 {expenseGroups.map(({ category, amount }) => (
                   <div key={category} className="min-w-0">
@@ -722,7 +701,7 @@ export default function DashboardPage() {
               <div className="flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-negative/10 text-negative"><Package className="h-4 w-4" /></span><h3 className="text-sm font-semibold text-ink">Out of stock</h3></div>
               <span className="font-mono text-sm font-semibold text-ink">{inventory === null ? '—' : outOfStock.length}</span>
             </div>
-            {inventory === null ? <p className="mt-3 text-xs text-text-secondary">Inventory data is unavailable.</p> : outOfStock.length ? (
+            {loading && !data ? <Skeleton className="mt-3 h-10 w-full" /> : inventory === null ? <p className="mt-3 text-xs text-text-secondary">Inventory data is unavailable.</p> : outOfStock.length ? (
               <div className="mt-3 space-y-2">
                 {outOfStock.slice(0, 2).map((item) => <Link key={item.id} href="/dashboard/inventory" className="flex min-h-10 items-center justify-between gap-2 rounded-lg bg-negative/[0.045] px-3 text-xs"><span className="truncate font-medium text-ink">{item.product_name}</span><span className="shrink-0 font-semibold text-negative">Restock</span></Link>)}
                 {outOfStock.length > 2 && <Link href="/dashboard/inventory" className="inline-flex min-h-8 items-center text-xs font-semibold text-blue">See {outOfStock.length - 2} more</Link>}
@@ -735,7 +714,7 @@ export default function DashboardPage() {
               <div className="flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-warning/10 text-warning"><AlertTriangle className="h-4 w-4" /></span><h3 className="text-sm font-semibold text-ink">Running low</h3></div>
               <span className="font-mono text-sm font-semibold text-ink">{inventory === null ? '—' : lowStock.length}</span>
             </div>
-            {inventory === null ? <p className="mt-3 text-xs text-text-secondary">Inventory data is unavailable.</p> : lowStock.length ? (
+            {loading && !data ? <Skeleton className="mt-3 h-10 w-full" /> : inventory === null ? <p className="mt-3 text-xs text-text-secondary">Inventory data is unavailable.</p> : lowStock.length ? (
               <div className="mt-3 space-y-2">
                 {lowStock.slice(0, 2).map((item) => <Link key={item.id} href="/dashboard/inventory" className="flex min-h-10 items-center justify-between gap-2 rounded-lg bg-warning/[0.055] px-3 text-xs"><span className="truncate font-medium text-ink">{item.product_name}</span><span className="shrink-0 font-mono text-warning">{item.quantity_in_stock} left</span></Link>)}
                 {lowStock.length > 2 && <Link href="/dashboard/inventory" className="inline-flex min-h-8 items-center text-xs font-semibold text-blue">See {lowStock.length - 2} more</Link>}
@@ -748,7 +727,7 @@ export default function DashboardPage() {
               <div className="flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue/10 text-blue"><FileText className="h-4 w-4" /></span><h3 className="text-sm font-semibold text-ink">Invoices to follow up</h3></div>
               <span className="font-mono text-sm font-semibold text-ink">{invoices === null ? '—' : openInvoices.length}</span>
             </div>
-            {invoices === null ? <p className="mt-3 text-xs text-text-secondary">Invoice data is unavailable.</p> : openInvoices.length ? (
+            {loading && !data ? <Skeleton className="mt-3 h-10 w-full" /> : invoices === null ? <p className="mt-3 text-xs text-text-secondary">Invoice data is unavailable.</p> : openInvoices.length ? (
               <div className="mt-3 space-y-2">
                 {overdueInvoices.slice(0, 2).map((invoice) => <Link key={invoice.id} href="/dashboard/invoices" className="flex min-h-10 items-center justify-between gap-2 rounded-lg bg-negative/[0.045] px-3 text-xs"><span className="min-w-0 truncate"><span className="font-semibold text-ink">{invoice.doc_number}</span><span className="ml-1 text-text-muted">{invoice.customer_name || 'Customer'}</span></span><span className="shrink-0 font-semibold text-negative">Overdue</span></Link>)}
                 {dueInvoices.slice(0, Math.max(0, 2 - overdueInvoices.length)).map((invoice) => <Link key={invoice.id} href="/dashboard/invoices" className="flex min-h-10 items-center justify-between gap-2 rounded-lg bg-warning/[0.055] px-3 text-xs"><span className="min-w-0 truncate"><span className="font-semibold text-ink">{invoice.doc_number}</span><span className="ml-1 text-text-muted">{invoice.customer_name || 'Customer'}</span></span><span className="shrink-0 font-medium text-warning">{invoice.status === 'partial' ? 'Partial' : 'Unpaid'}</span></Link>)}
@@ -762,7 +741,7 @@ export default function DashboardPage() {
       <section className="mt-4 grid min-w-0 gap-4 xl:grid-cols-2" aria-label="Products and recent activity">
         <Panel>
           <PanelHeading icon={Package} title="Top-selling products" subtitle={`Ranked by recorded sales revenue · ${rangeTitle.toLowerCase()}`} href="/dashboard/reports" />
-          {sales === null ? <p className="mt-5 text-sm text-text-secondary">Product sales are unavailable.</p> : topProducts.length ? (
+          {loading && !data ? <div className="mt-5 space-y-4"><Skeleton className="h-8 w-full" /><Skeleton className="h-8 w-5/6" /><Skeleton className="h-8 w-2/3" /></div> : sales === null ? <p className="mt-5 text-sm text-text-secondary">Product sales are unavailable.</p> : topProducts.length ? (
             <div className="mt-5 space-y-4">
               {topProducts.map((product, index) => (
                 <div key={product.name} className="flex min-w-0 items-center gap-3">
@@ -785,7 +764,7 @@ export default function DashboardPage() {
 
         <Panel>
           <PanelHeading icon={Clock3} title="Recent sales" subtitle="Latest recorded transactions in this period" href="/dashboard/sales" />
-          {sales === null ? <p className="mt-5 text-sm text-text-secondary">Recent sales are unavailable.</p> : recentSales.length ? (
+          {loading && !data ? <div className="mt-4 space-y-2"><Skeleton className="h-14 w-full" /><Skeleton className="h-14 w-full" /><Skeleton className="h-14 w-full" /></div> : sales === null ? <p className="mt-5 text-sm text-text-secondary">Recent sales are unavailable.</p> : recentSales.length ? (
             <div className="mt-4 divide-y divide-border/80">
               {recentSales.map((sale) => (
                 <Link key={sale.id} href="/dashboard/sales" className="flex min-h-[58px] min-w-0 items-center gap-3 py-2.5">
@@ -805,7 +784,7 @@ export default function DashboardPage() {
       <section className="mt-4 grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]" aria-label="Customer activity and AI insights">
         <Panel>
           <PanelHeading icon={Users} title="Customer activity" subtitle={customers === null ? 'Customer records unavailable' : `${customers.length.toLocaleString()} customer profiles`} href="/dashboard/customers" />
-          {customers === null ? <p className="mt-5 text-sm text-text-secondary">Customer activity could not be loaded.</p> : recentCustomers.length ? (
+          {loading && !data ? <div className="mt-4 space-y-2"><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" /></div> : customers === null ? <p className="mt-5 text-sm text-text-secondary">Customer activity could not be loaded.</p> : recentCustomers.length ? (
             <div className="mt-4 divide-y divide-border/80">
               {recentCustomers.map((customer) => (
                 <Link key={customer.id} href="/dashboard/customers" className="flex min-h-[54px] items-center gap-3 py-2">
@@ -855,7 +834,7 @@ export default function DashboardPage() {
           <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${storefrontUnavailable ? 'bg-text-muted' : supporting.storefront?.is_published ? 'bg-positive' : 'bg-warning'}`} />
           <span className="min-w-0">
             <span className="block text-xs font-semibold text-ink">Online storefront</span>
-            <span className="block truncate text-[11px] text-text-muted">{storefrontUnavailable ? 'Storefront status is unavailable' : supporting.storefront?.slug ? (supporting.storefront.is_published ? 'Published and visible to customers' : 'Ready to review and publish') : 'Set up a shareable place for customers to shop'}</span>
+            <span className="block truncate text-[11px] text-text-muted">{supportingLoading ? 'Checking storefront status…' : storefrontUnavailable ? 'Storefront status is unavailable' : supporting.storefront?.slug ? (supporting.storefront.is_published ? 'Published and visible to customers' : 'Ready to review and publish') : 'Set up a shareable place for customers to shop'}</span>
           </span>
         </div>
         <div className="flex flex-wrap gap-2">

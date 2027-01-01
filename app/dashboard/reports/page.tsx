@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { jsPDF } from 'jspdf'
+import dynamic from 'next/dynamic'
 import { BarChart3, Download, Plus, Receipt, TrendingDown, TrendingUp, Wallet } from 'lucide-react'
 import { toast } from 'sonner'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -11,10 +11,18 @@ import { Label } from '@/components/ui/label'
 import { getBusiness, getSales, getExpenses, addExpense } from '@/app/actions/business'
 import { getSubscription } from '@/app/actions/payment'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, BarChart, Bar } from 'recharts'
 import { LoadingButton } from '@/components/ui/loading-button'
-import { PageSkeleton } from '@/components/ui/skeleton'
+import { PageSkeleton, Skeleton } from '@/components/ui/skeleton'
 import { normalizeAmountInput } from '@/lib/utils'
+
+const RevenueExpensesChart = dynamic(
+  () => import('@/components/dashboard/ReportsCharts').then((module) => module.RevenueExpensesChart),
+  { ssr: false, loading: () => <Skeleton className="h-[300px] w-full" /> },
+)
+const ExpenseBreakdownChart = dynamic(
+  () => import('@/components/dashboard/ReportsCharts').then((module) => module.ExpenseBreakdownChart),
+  { ssr: false, loading: () => <Skeleton className="h-[300px] w-full" /> },
+)
 
 const formatCurrency = (value: number) =>
   new Intl.NumberFormat('en-NG', {
@@ -49,6 +57,7 @@ export default function ReportsPage() {
   const [expenses, setExpenses] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [canExport, setCanExport] = useState(false)
+  const [exportingPdf, setExportingPdf] = useState(false)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [savingExpense, setSavingExpense] = useState(false)
   const savingExpenseRef = useRef(false)
@@ -210,13 +219,24 @@ export default function ReportsPage() {
 
   const topExpenseCategory = expenseByCategory[0]
 
-  const handleDownloadPdf = () => {
+  const handleDownloadPdf = async () => {
     if (!business) return
     if (!canExport) {
       toast.error('PDF reports are available to members. Manage your membership to export this report.')
       return
     }
 
+    setExportingPdf(true)
+    let jsPDF: typeof import('jspdf').jsPDF
+    try {
+      const pdfModule = await import('jspdf')
+      jsPDF = pdfModule.jsPDF
+    } catch (error) {
+      setExportingPdf(false)
+      toast.error(error instanceof Error ? `Could not load the PDF exporter: ${error.message}` : 'Could not load the PDF exporter.')
+      return
+    }
+    setExportingPdf(false)
     const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' })
     const pageWidth = doc.internal.pageSize.getWidth()
     const pageHeight = doc.internal.pageSize.getHeight()
@@ -408,9 +428,9 @@ export default function ReportsPage() {
             </p>
           </div>
 
-          <Button onClick={handleDownloadPdf} className="dashboard-primary self-start md:self-auto md:px-5">
+          <Button onClick={handleDownloadPdf} disabled={exportingPdf} className="dashboard-primary self-start md:self-auto md:px-5">
             <Download className="mr-2 h-4 w-4" />
-            Download PDF report
+            {exportingPdf ? 'Preparing PDF…' : 'Download PDF report'}
           </Button>
         </div>
 
@@ -544,21 +564,7 @@ export default function ReportsPage() {
             </CardHeader>
             <CardContent className="pt-5">
               {dailyData.length > 0 ? (
-                <ResponsiveContainer width="100%" height={300}>
-                  <LineChart data={dailyData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
-                    <XAxis dataKey="date" stroke="#94a3b8" />
-                    <YAxis stroke="#94a3b8" />
-                    <Tooltip
-                      formatter={(value: number) => formatCurrency(Number(value))}
-                      contentStyle={{ backgroundColor: '#111827', border: '1px solid #334155', borderRadius: 12 }}
-                      labelStyle={{ color: '#fff' }}
-                    />
-                    <Legend />
-                    <Line type="monotone" dataKey="revenue" stroke="#34d399" strokeWidth={3} dot={{ r: 3 }} />
-                    <Line type="monotone" dataKey="expenses" stroke="#f87171" strokeWidth={3} dot={{ r: 3 }} />
-                  </LineChart>
-                </ResponsiveContainer>
+                <RevenueExpensesChart data={dailyData} />
               ) : (
                 <div className="dashboard-empty">
                   <BarChart3 className="h-8 w-8 text-blue" />
@@ -574,19 +580,7 @@ export default function ReportsPage() {
             </CardHeader>
             <CardContent className="pt-5">
               {expenseByCategory.length > 0 ? (
-                <ResponsiveContainer width="100%" height={300}>
-                  <BarChart data={expenseByCategory}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
-                    <XAxis dataKey="category" stroke="#94a3b8" angle={-30} textAnchor="end" height={70} />
-                    <YAxis stroke="#94a3b8" />
-                    <Tooltip
-                      formatter={(value: number) => formatCurrency(Number(value))}
-                      contentStyle={{ backgroundColor: '#111827', border: '1px solid #334155', borderRadius: 12 }}
-                      labelStyle={{ color: '#fff' }}
-                    />
-                    <Bar dataKey="amount" fill="#fbbf24" radius={[8, 8, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
+                <ExpenseBreakdownChart data={expenseByCategory} />
               ) : (
                 <div className="dashboard-empty">
                   <Receipt className="h-8 w-8 text-blue" />
