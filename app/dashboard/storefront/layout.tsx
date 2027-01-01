@@ -2,10 +2,11 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { LayoutDashboard, Palette, Package, Image, Scissors, ShoppingBag, CreditCard } from 'lucide-react'
+import { LayoutDashboard, Palette, Package, Image, Scissors, ShoppingBag, CreditCard, QrCode } from 'lucide-react'
 
 const links = [
   { href: '/dashboard/storefront', label: 'Overview', icon: LayoutDashboard },
+  { href: '/dashboard/storefront/share', label: 'Share QR', icon: QrCode },
   { href: '/dashboard/storefront/customize', label: 'Customize', icon: Palette },
   { href: '/dashboard/storefront/products', label: 'Products', icon: Package },
   { href: '/dashboard/storefront/services', label: 'Services', icon: Scissors },
