@@ -25,11 +25,10 @@ type StorefrontSettings = {
   whatsapp_number?: string
 }
 
-const CARD_WIDTH = 1200
-const CARD_HEIGHT = 1500
+const CARD_WIDTH = 2100
+const CARD_HEIGHT = 1200
 const INK = '#06122B'
 const BLUE = '#4683EC'
-const VIOLET = '#4954F1'
 
 function roundedRect(
   context: CanvasRenderingContext2D,
@@ -52,36 +51,43 @@ function roundedRect(
   context.closePath()
 }
 
-function fitBusinessName(context: CanvasRenderingContext2D, name: string) {
-  let fontSize = 62
+function fitText(context: CanvasRenderingContext2D, text: string, maxWidth: number, startingSize: number) {
+  let fontSize = startingSize
   context.font = `700 ${fontSize}px Arial, sans-serif`
-  while (fontSize > 36 && context.measureText(name).width > 1000) {
+  while (fontSize > 36 && context.measureText(text).width > maxWidth) {
     fontSize -= 2
     context.font = `700 ${fontSize}px Arial, sans-serif`
   }
-  if (context.measureText(name).width > 1000) {
-    let shortened = name
-    while (shortened.length > 3 && context.measureText(`${shortened}…`).width > 1000) {
+  if (context.measureText(text).width > maxWidth) {
+    let shortened = text
+    while (shortened.length > 3 && context.measureText(`${shortened}…`).width > maxWidth) {
       shortened = shortened.slice(0, -1)
     }
     return `${shortened}…`
   }
-  return name
+  return text
+}
+
+function loadCardImage(src: string) {
+  return new Promise<HTMLImageElement>((resolve, reject) => {
+    const image = new Image()
+    image.onload = () => resolve(image)
+    image.onerror = () => reject(new Error('Vendari branding could not be loaded for your card.'))
+    image.src = src
+  })
 }
 
 async function createBusinessCard(url: string, businessName: string, phone: string) {
   const qrDataUrl = await QRCode.toDataURL(url, {
     errorCorrectionLevel: 'H',
     margin: 4,
-    width: 720,
+    width: 850,
     color: { dark: INK, light: '#FFFFFF' },
   })
-  const qrImage = await new Promise<HTMLImageElement>((resolve, reject) => {
-    const image = new Image()
-    image.onload = () => resolve(image)
-    image.onerror = () => reject(new Error('The storefront QR code could not be prepared.'))
-    image.src = qrDataUrl
-  })
+  const [qrImage, brandLogo] = await Promise.all([
+    loadCardImage(qrDataUrl),
+    loadCardImage('/vendari-dark-blue-bg.png'),
+  ])
 
   const canvas = document.createElement('canvas')
   canvas.width = CARD_WIDTH
@@ -89,67 +95,35 @@ async function createBusinessCard(url: string, businessName: string, phone: stri
   const context = canvas.getContext('2d')
   if (!context) throw new Error('Your browser could not prepare the store card image.')
 
-  const background = context.createLinearGradient(70, 0, CARD_WIDTH, CARD_HEIGHT)
-  background.addColorStop(0, INK)
-  background.addColorStop(0.62, '#0F1D3D')
-  background.addColorStop(1, '#17254B')
-  context.fillStyle = background
+  context.fillStyle = INK
   context.fillRect(0, 0, CARD_WIDTH, CARD_HEIGHT)
 
-  const accent = context.createLinearGradient(170, 0, 1030, 0)
-  accent.addColorStop(0, BLUE)
-  accent.addColorStop(1, VIOLET)
-  context.fillStyle = accent
-  roundedRect(context, 82, 83, 1036, 10, 5)
+  context.fillStyle = '#FFFFFF'
+  roundedRect(context, 70, 70, 1050, 1060, 50)
   context.fill()
-  context.strokeStyle = 'rgba(255, 255, 255, 0.14)'
-  context.lineWidth = 2
-  roundedRect(context, 34, 34, 1132, 1432, 44)
-  context.stroke()
+  context.drawImage(qrImage, 170, 175, 850, 850)
 
+  context.drawImage(brandLogo, 1450, 80, 360, 360)
+  const detailsCenter = 1630
   context.textAlign = 'center'
-  context.fillStyle = '#AFC7FF'
-  context.font = '700 22px Arial, sans-serif'
-  context.fillText('VENDARI  ·  YOUR STORE, ONE SCAN AWAY', CARD_WIDTH / 2, 154)
+  context.fillStyle = '#F7F9FC'
+  context.font = '700 116px Arial, sans-serif'
+  context.fillText(fitText(context, businessName, 820, 116), detailsCenter, 650)
 
-  context.fillStyle = '#FFFFFF'
-  context.font = `700 62px Arial, sans-serif`
-  const fittedName = fitBusinessName(context, businessName)
-  context.fillText(fittedName, CARD_WIDTH / 2, 253)
-
-  context.fillStyle = 'rgba(255, 255, 255, 0.68)'
-  context.font = '500 24px Arial, sans-serif'
-  context.fillText('SCAN TO EXPLORE OUR STORE', CARD_WIDTH / 2, 322)
-
-  context.shadowColor = 'rgba(0, 0, 0, 0.22)'
-  context.shadowBlur = 30
-  context.shadowOffsetY = 12
-  context.fillStyle = '#FFFFFF'
-  roundedRect(context, 200, 366, 800, 800, 30)
-  context.fill()
-  context.shadowColor = 'transparent'
-  context.shadowBlur = 0
-  context.shadowOffsetY = 0
-  context.drawImage(qrImage, 240, 406, 720, 720)
-
-  context.fillStyle = accent
-  roundedRect(context, 90, 1210, 1020, 3, 2)
+  context.fillStyle = BLUE
+  roundedRect(context, 1320, 684, 620, 14, 7)
   context.fill()
 
-  context.textAlign = 'center'
-  context.fillStyle = '#AFC7FF'
-  context.font = '700 19px Arial, sans-serif'
-  context.fillText('CALL OR MESSAGE', CARD_WIDTH / 2, 1270)
-  context.fillStyle = '#FFFFFF'
+  context.fillStyle = BLUE
   context.font = '600 34px Arial, sans-serif'
-  context.fillText(phone || 'Add your phone in Business details', CARD_WIDTH / 2, 1320)
+  context.fillText('BUSINESS LINE', detailsCenter, 776)
+  context.fillStyle = '#F7F9FC'
+  context.font = '700 78px Arial, sans-serif'
+  context.fillText(fitText(context, phone || 'Add your phone number', 880, 78), detailsCenter, 880)
 
-  context.fillStyle = 'rgba(255, 255, 255, 0.68)'
-  context.font = '500 20px Arial, sans-serif'
-  context.fillText(url.replace(/^https?:\/\//, ''), CARD_WIDTH / 2, 1390)
-  context.fillStyle = '#AFC7FF'
-  context.font = '600 17px Arial, sans-serif'
-  context.fillText('MADE TO SHARE  ·  BUILT WITH VENDARI', CARD_WIDTH / 2, 1435)
+  context.fillStyle = '#CBD5E1'
+  context.font = '500 38px Arial, sans-serif'
+  context.fillText(url.replace(/^https?:\/\//, ''), detailsCenter, 980)
 
   return canvas.toDataURL('image/png')
 }
@@ -288,9 +262,9 @@ export default function StorefrontSharePage() {
             </div>
             <div className="mt-5 rounded-2xl bg-ink p-3 sm:p-5">
               {cardImage ? (
-                <NextImage src={cardImage} alt={`QR business card for ${businessName}, with a code linking to ${storeUrl}`} width={480} height={600} unoptimized className="mx-auto h-auto w-full max-w-[420px] rounded-xl shadow-xl" />
+                <NextImage src={cardImage} alt={`QR business card for ${businessName}, with a code linking to ${storeUrl}`} width={1050} height={600} unoptimized className="mx-auto h-auto w-full rounded-xl shadow-xl" />
               ) : (
-                <div className="mx-auto flex aspect-[4/5] w-full max-w-[420px] animate-pulse items-center justify-center rounded-xl bg-white/10 text-sm text-white/70">{cardError || 'Creating your card…'}</div>
+                <div className="mx-auto flex aspect-[7/4] w-full animate-pulse items-center justify-center rounded-xl bg-white/10 text-sm text-white/70">{cardError || 'Creating your card…'}</div>
               )}
             </div>
             {cardError && <p role="alert" className="mt-3 text-sm text-negative">{cardError}</p>}
