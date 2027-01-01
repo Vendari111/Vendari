@@ -6,6 +6,9 @@ const nextConfig = {
     root: process.cwd(),
   },
   experimental: {
+    serverActions: {
+      bodySizeLimit: '6mb',
+    },
     optimizePackageImports: ['lucide-react', 'recharts', 'date-fns', 'framer-motion'],
   },
   images: {
