@@ -49,6 +49,44 @@ const DESIGNS: Array<{ id: DesignStyle; name: string; description: string }> = [
 ]
 
 const MAX_SERVICES_PER_CARD = 6
+const IMAGE_LOAD_TIMEOUT_MS = 15000
+const RENDER_TIMEOUT_MS = 30000
+const PNG_TIMEOUT_MS = 15000
+
+function waitForImage(image: HTMLImageElement) {
+  if (image.complete) {
+    return image.naturalWidth
+      ? Promise.resolve()
+      : Promise.reject(new Error('An image could not be loaded for your design. Try replacing it and download again.'))
+  }
+
+  return new Promise<void>((resolve, reject) => {
+    const finish = (error?: Error) => {
+      window.clearTimeout(timeoutId)
+      image.removeEventListener('load', onLoad)
+      image.removeEventListener('error', onError)
+      if (error) reject(error)
+      else resolve()
+    }
+    const onLoad = () => finish()
+    const onError = () => finish(new Error('An image could not be loaded for your design. Try replacing it and download again.'))
+    const timeoutId = window.setTimeout(
+      () => finish(new Error('An image is taking too long to load. Check your connection and try again.')),
+      IMAGE_LOAD_TIMEOUT_MS,
+    )
+
+    image.addEventListener('load', onLoad, { once: true })
+    image.addEventListener('error', onError, { once: true })
+  })
+}
+
+function withTimeout<T>(promise: Promise<T>, message: string, timeoutMs: number) {
+  let timeoutId: number
+  const timeout = new Promise<never>((_, reject) => {
+    timeoutId = window.setTimeout(() => reject(new Error(message)), timeoutMs)
+  })
+  return Promise.race([promise, timeout]).finally(() => window.clearTimeout(timeoutId))
+}
 
 function safeColor(value: string | undefined, fallback: string) {
   return value && /^#[\da-f]{6}$/i.test(value) ? value : fallback
@@ -325,27 +363,33 @@ export default function StorefrontGraphicsPage() {
     if (!cardRef.current || !canExport) return
     setExporting(true)
     try {
-      await Promise.all(Array.from(cardRef.current.querySelectorAll('img')).map(async (image) => {
-        if (image.complete) {
-          if (!image.naturalWidth) throw new Error('An image could not be loaded for your design.')
-          return
-        }
-        await new Promise<void>((resolve, reject) => {
-          image.addEventListener('load', () => resolve(), { once: true })
-          image.addEventListener('error', () => reject(new Error('An image could not be loaded for your design.')), { once: true })
-        })
-      }))
-      if ('fonts' in document) await document.fonts.ready
+      await Promise.all(Array.from(cardRef.current.querySelectorAll('img')).map(waitForImage))
+      if ('fonts' in document) {
+        await Promise.race([
+          document.fonts.ready,
+          new Promise<void>((resolve) => window.setTimeout(resolve, 3000)),
+        ])
+      }
       const { default: html2canvas } = await import('html2canvas')
-      const canvas = await html2canvas(cardRef.current, {
-        backgroundColor: null,
-        scale: Math.max(2, Math.min(window.devicePixelRatio || 2, 3)),
-        useCORS: true,
-        logging: false,
-      })
-      const blob = await new Promise<Blob>((resolve, reject) => {
-        canvas.toBlob((file) => file ? resolve(file) : reject(new Error('Your PNG could not be created.')), 'image/png', 1)
-      })
+      const card = cardRef.current
+      const canvas = await withTimeout(
+        html2canvas(card, {
+          backgroundColor: null,
+          scale: 2,
+          useCORS: true,
+          logging: false,
+          imageTimeout: IMAGE_LOAD_TIMEOUT_MS,
+        }),
+        'Your graphic is taking too long to render. Try again or use a smaller product image.',
+        RENDER_TIMEOUT_MS,
+      )
+      const blob = await withTimeout(
+        new Promise<Blob>((resolve, reject) => {
+          canvas.toBlob((file) => file ? resolve(file) : reject(new Error('Your PNG could not be created.')), 'image/png', 1)
+        }),
+        'Creating the PNG took too long. Please try again.',
+        PNG_TIMEOUT_MS,
+      )
       const link = document.createElement('a')
       const subject = kind === 'product' ? selectedProduct?.product_name || 'product' : 'service-rate-card'
       link.download = `${safeFilename(subject)}-${design}.png`

@@ -4,6 +4,7 @@ declare module 'html2canvas' {
     useCORS?: boolean
     backgroundColor?: string | null
     logging?: boolean
+    imageTimeout?: number
     ignoreElements?: (element: Element) => boolean
     foreignObjectRendering?: boolean
   }
