@@ -28,7 +28,6 @@ import {
   deleteInventoryItem,
   getBusiness,
   getInventory,
-  extractProductsFromScreenshots,
   getSales,
   updateInventoryItem,
 } from '@/app/actions/business'
@@ -120,6 +119,14 @@ type CatalogPreviewItem = {
   selling_price: number
   description: string
   price_missing?: boolean
+}
+
+type ScreenshotProduct = {
+  product_name: string
+  selling_price: string | null
+  description?: string
+  category?: string
+  qty_in_stock?: number | null
 }
 
 const MAX_SCREENSHOTS = 8
@@ -550,14 +557,18 @@ export default function InventoryPage() {
       }
       const formData = new FormData()
       prepared.forEach((file) => formData.append('images', file))
-      const result = await extractProductsFromScreenshots(business.id, formData)
-      if (!result.success) {
-        setScreenshotError(result.error || 'Could not read these screenshots. Please try again.')
+      const response = await fetch(`/api/inventory/screenshot-import?businessId=${encodeURIComponent(String(business.id))}`, {
+        method: 'POST',
+        body: formData,
+      })
+      const result = await response.json().catch(() => null) as { success?: boolean; error?: string; data?: { products?: ScreenshotProduct[]; detail?: string } } | null
+      if (!result || !result.success) {
+        setScreenshotError(result?.error || 'Could not read these screenshots. Please try again.')
         return
       }
-      const products = result.data.products || []
+      const products = result.data?.products || []
       if (!products.length) {
-        setScreenshotError(result.data.detail || 'No products were found in these images. Try clearer screenshots of your catalog or price list.')
+        setScreenshotError(result.data?.detail || 'No products were found in these images. Try clearer screenshots of your catalog or price list.')
         return
       }
       setCatalogPreview(products.map((product) => {
@@ -573,10 +584,11 @@ export default function InventoryPage() {
         }
       }))
       setPreviewSource('screenshots')
-      toast.success(result.data.detail || `Found ${products.length} products`)
+      toast.success(result.data?.detail || `Found ${products.length} products`)
     } catch (error) {
       console.error('[Inventory] Screenshot import failed:', error)
-      setScreenshotError('Could not read these screenshots. Please try again.')
+      const message = error instanceof Error ? error.message : ''
+      setScreenshotError(message ? `Could not read these screenshots. ${message}` : 'Could not read these screenshots. Please try again.')
     } finally {
       setScreenshotReading(false)
     }
