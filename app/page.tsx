@@ -175,7 +175,7 @@ const trustSignals = [
 const catalogImportHighlights = [
   {
     title: "Import from WhatsApp catalog",
-    copy: "Copy a product list from your WhatsApp Business catalog or export file and turn it into inventory in seconds.",
+    copy: "Upload screenshots of your WhatsApp Business catalog or a price list, then review the products before importing them.",
     accent: "bg-[#25D366]/12 text-[#25D366]",
   },
   {
@@ -490,7 +490,7 @@ function CatalogImportFeature() {
                   <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-text-muted">Catalog preview</p>
                   <h3 className="mt-2 font-display text-xl font-semibold text-ink">Import-ready items</h3>
                 </div>
-                <span className="rounded-full bg-[#25D366]/12 px-2.5 py-1 text-[10px] font-semibold text-[#25D366]">WhatsApp sync</span>
+                <span className="rounded-full bg-[#25D366]/12 px-2.5 py-1 text-[10px] font-semibold text-[#25D366]">Screenshot import</span>
               </div>
 
               <div className="mt-4 space-y-3">
