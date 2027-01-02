@@ -1,4 +1,5 @@
 """Extract inventory products from WhatsApp catalog screenshots or price-list photos using Gemini."""
+import base64
 import json
 import logging
 import re
@@ -22,7 +23,7 @@ EXTRACTION_PROMPT = '''You are reading screenshots of a WhatsApp Business catalo
 List every distinct product or service that is visible in the images.
 
 Return ONLY JSON in this shape:
-{"products": [{"product_name": "", "selling_price": "", "description": "", "category": "", "qty_in_stock": null}]}
+{"products": [{"product_name": "", "selling_price": "", "description": "", "category": "", "qty_in_stock": null, "image_index": 0, "image_box": [0, 0, 0, 0]}]}
 
 Rules:
 - product_name: the item name exactly as written. Skip items with no readable name.
@@ -34,6 +35,8 @@ Rules:
 - The same product may appear in more than one screenshot because screenshots overlap. List each product once.
 - Ignore buttons, menus, phone status bars, business profile details, and other text that is not a product.
 - If no products are visible, return {"products": []}.
+- image_index: the 0-based index of the uploaded image that shows this product's photo. The first uploaded image is 0.
+- image_box: the product photo itself, not the whole screenshot, as [ymin, xmin, ymax, xmax] with each value from 0 to 1000 relative to that image. If the product has no visible photo, use null for both image_index and image_box.
 '''
 
 
@@ -156,6 +159,9 @@ def normalize_products(payload):
                 existing['category'] = category
             if existing['qty_in_stock'] is None and quantity is not None:
                 existing['qty_in_stock'] = quantity
+            if not existing.get('image_box') and entry.get('image_box'):
+                existing['image_box'] = entry.get('image_box')
+                existing['image_index'] = entry.get('image_index')
             continue
         product = {
             'product_name': name,
@@ -163,6 +169,8 @@ def normalize_products(payload):
             'description': description,
             'category': category,
             'qty_in_stock': quantity,
+            'image_index': entry.get('image_index'),
+            'image_box': entry.get('image_box'),
         }
         seen[key] = product
         products.append(product)
@@ -228,6 +236,77 @@ def validate_images(files):
     return images
 
 
+
+def _box_values(box):
+    if not isinstance(box, (list, tuple)) or len(box) != 4:
+        return None
+    values = []
+    for value in box:
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            return None
+        if not number == number:
+            return None
+        values.append(number)
+    ymin, xmin, ymax, xmax = values
+    if ymax <= ymin or xmax <= xmin:
+        return None
+    return ymin, xmin, ymax, xmax
+
+
+def attach_product_images(products, images):
+    """Crop each product photo out of the uploaded screenshots and return it as a JPEG data URL."""
+    opened = []
+    for _mime, data in images:
+        try:
+            image = Image.open(BytesIO(data))
+            image.load()
+            if image.mode not in ('RGB', 'L'):
+                image = image.convert('RGB')
+            elif image.mode == 'L':
+                image = image.convert('RGB')
+            opened.append(image)
+        except (UnidentifiedImageError, OSError, ValueError):
+            opened.append(None)
+
+    for product in products:
+        box = _box_values(product.pop('image_box', None))
+        index = product.pop('image_index', None)
+        product['image'] = None
+        try:
+            index = int(index)
+        except (TypeError, ValueError):
+            index = 0 if len(opened) == 1 else None
+        if box is None or index is None or index < 0 or index >= len(opened) or opened[index] is None:
+            if len(products) == 1 and len(opened) == 1 and opened[0] is not None and box is None:
+                source = opened[0]
+                crop = source
+            else:
+                continue
+        else:
+            source = opened[index]
+            width, height = source.size
+            # Values may be 0-1000, or already 0-1.
+            scale = 1000 if max(box) > 1.5 else 1
+            ymin, xmin, ymax, xmax = [value / scale for value in box]
+            left = max(0, min(width - 1, int(xmin * width)))
+            top = max(0, min(height - 1, int(ymin * height)))
+            right = max(left + 1, min(width, int(xmax * width)))
+            bottom = max(top + 1, min(height, int(ymax * height)))
+            if right - left < 8 or bottom - top < 8:
+                continue
+            crop = source.crop((left, top, right, bottom))
+        crop = crop.copy()
+        crop.thumbnail((900, 900))
+        buffer = BytesIO()
+        crop.save(buffer, format='JPEG', quality=85)
+        product['image'] = 'data:image/jpeg;base64,' + base64.b64encode(buffer.getvalue()).decode('ascii')
+    for image in opened:
+        if image is not None:
+            image.close()
+    return products
+
 def extract_products_from_images(files):
     if not getattr(settings, 'GEMINI_API_KEY', ''):
         raise ScreenshotImportError(
@@ -266,4 +345,5 @@ def extract_products_from_images(files):
             status_code=502,
             code='gemini_failed',
         ) from error
-    return normalize_products(_parse_model_json(response_text(response)))
+    products = normalize_products(_parse_model_json(response_text(response)))
+    return attach_product_images(products, images)

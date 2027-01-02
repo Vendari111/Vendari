@@ -119,6 +119,7 @@ type CatalogPreviewItem = {
   selling_price: number
   description: string
   price_missing?: boolean
+  image?: string | null
 }
 
 type ScreenshotProduct = {
@@ -127,6 +128,7 @@ type ScreenshotProduct = {
   description?: string
   category?: string
   qty_in_stock?: number | null
+  image?: string | null
 }
 
 const MAX_SCREENSHOTS = 8
@@ -136,6 +138,16 @@ const SCREENSHOT_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 const HEIC_TYPES = ['image/heic', 'image/heif']
 
 // Phone screenshots can be large, so shrink them in the browser before upload when needed.
+
+function dataUrlToFile(dataUrl: string, filename: string): File | null {
+  const match = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/.exec(dataUrl)
+  if (!match) return null
+  const binary = atob(match[2])
+  const bytes = new Uint8Array(binary.length)
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index)
+  return new File([bytes], filename.replace(/[^\w.-]+/g, '-') || 'product.jpg', { type: match[1] })
+}
+
 async function prepareScreenshot(file: File): Promise<File> {
   const bitmap = await createImageBitmap(file).catch(() => null)
   if (!bitmap) return file
@@ -581,6 +593,7 @@ export default function InventoryPage() {
           selling_price: price !== null && Number.isFinite(price) ? Math.max(0, price) : 0,
           description: product.description || '',
           price_missing: price === null,
+          image: product.image || null,
         }
       }))
       setPreviewSource('screenshots')
@@ -625,6 +638,7 @@ export default function InventoryPage() {
         unit_cost: item.unit_cost,
         selling_price: item.selling_price,
         description: item.description,
+        image: item.image ? dataUrlToFile(item.image, `${item.product_name.trim() || 'product'}.jpg`) : null,
       })
       if (result.success) created += 1
       else failed += 1
@@ -1595,6 +1609,9 @@ export default function InventoryPage() {
                 {catalogPreview.map((item, index) => (
                   <div key={index} className="rounded-lg border border-border bg-bg p-3">
                     <div className="flex items-start gap-2">
+                      {item.image ? (
+                        <img src={item.image} alt="" className="mt-5 h-14 w-14 shrink-0 rounded-md object-cover" />
+                      ) : null}
                       <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
                         <div>
                           <Label htmlFor={`preview-name-${index}`} className="text-xs">Product name</Label>
