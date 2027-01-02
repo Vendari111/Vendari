@@ -569,13 +569,21 @@ export default function InventoryPage() {
       }
       const formData = new FormData()
       prepared.forEach((file) => formData.append('images', file))
-      const response = await fetch(`/api/inventory/screenshot-import?businessId=${encodeURIComponent(String(business.id))}`, {
-        method: 'POST',
-        body: formData,
-      })
-      const result = await response.json().catch(() => null) as { success?: boolean; error?: string; data?: { products?: ScreenshotProduct[]; detail?: string } } | null
+      const readScreenshots = async () => {
+        const response = await fetch(`/api/inventory/screenshot-import?businessId=${encodeURIComponent(String(business.id))}`, {
+          method: 'POST',
+          body: formData,
+        })
+        return await response.json().catch(() => null) as { success?: boolean; error?: string; data?: { products?: ScreenshotProduct[]; detail?: string } } | null
+      }
+      let result = await readScreenshots()
       if (!result || !result.success) {
-        setScreenshotError(result?.error || 'Could not read these screenshots. Please try again.')
+        await new Promise((resolve) => setTimeout(resolve, 1200))
+        result = await readScreenshots()
+      }
+      if (!result || !result.success) {
+        const message = result?.error || 'Could not read these screenshots.'
+        setScreenshotError(message.includes('click Read products') ? message : `${message} Please click Read products from screenshots again.`)
         return
       }
       const products = result.data?.products || []
@@ -601,7 +609,7 @@ export default function InventoryPage() {
     } catch (error) {
       console.error('[Inventory] Screenshot import failed:', error)
       const message = error instanceof Error ? error.message : ''
-      setScreenshotError(message ? `Could not read these screenshots. ${message}` : 'Could not read these screenshots. Please try again.')
+      setScreenshotError(message ? `Could not read these screenshots. ${message} Please click Read products from screenshots again.` : 'Could not read these screenshots. Please click Read products from screenshots again.')
     } finally {
       setScreenshotReading(false)
     }
@@ -1519,7 +1527,7 @@ export default function InventoryPage() {
         <DialogContent className="max-h-[calc(100dvh-1.5rem)] max-w-2xl overflow-y-auto sm:max-h-[90vh]">
           <DialogHeader>
             <DialogTitle className="font-display text-xl text-ink">Import products</DialogTitle>
-            <DialogDescription>Upload screenshots of your WhatsApp Business catalog or a price list, or use a CSV or JSON product list. You can review everything before it is added.</DialogDescription>
+            <DialogDescription>Upload screenshots of your WhatsApp Business catalog or a price list. You can review everything before it is added.</DialogDescription>
           </DialogHeader>
 
           <div className="rounded-xl border border-border bg-bg p-4">
@@ -1561,36 +1569,6 @@ export default function InventoryPage() {
             >
               Read products from screenshots
             </LoadingButton>
-          </div>
-
-          <div className="mt-4 rounded-xl border border-border p-4">
-            <h3 className="text-sm font-semibold text-ink">From a file or pasted data</h3>
-            <div className="mt-3">
-              <Label htmlFor="catalog-file">CSV or JSON file</Label>
-              <Input
-                id="catalog-file"
-                type="file"
-                accept=".csv,.json,text/csv,application/json"
-                onChange={(event) => {
-                  const file = event.target.files?.[0]
-                  if (file) void handleCatalogFile(file)
-                }}
-                className="mt-1.5 h-11"
-              />
-            </div>
-            <Label htmlFor="catalog-data" className="mt-3 block">Or paste product data</Label>
-            <textarea
-              id="catalog-data"
-              value={catalogText}
-              onChange={(event) => setCatalogText(event.target.value)}
-              className="dashboard-input mt-1.5 min-h-36 w-full px-3 py-2.5 text-sm"
-              placeholder={'product_name,category,qty_in_stock,selling_price,unit_cost,description\nPremium Ankara,Textiles,18,18500,9500,Soft premium fabric'}
-            />
-            <div className="mt-3">
-              <Button type="button" variant="outline" onClick={handleCatalogPreview} className="min-h-11 w-full sm:w-auto">
-                Preview products
-              </Button>
-            </div>
           </div>
 
           {catalogPreview.length > 0 && (
